@@ -37,11 +37,11 @@ service cloud.firestore {
       return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
     }
 
-    // Admin authentication is ALWAYS strictly enforced via Firebase Auth + verified Google account
+    // Admin authentication is strictly enforced via Firebase Phone Auth (+919242881123) or /admins/{uid}
     function isAdmin() {
       return isSignedIn() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        (request.auth.token.email == 'bsmrajit84@gmail.com' && request.auth.token.email_verified == true)
+        ('phone_number' in request.auth.token && request.auth.token.phone_number == '+919242881123')
       );
     }
 

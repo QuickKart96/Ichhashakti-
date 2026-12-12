@@ -299,6 +299,10 @@ class IchchashaktiFeatureTest {
             assertEquals(AppLanguage.BENGALI, prefStore.languageFlow.first())
         }
 
+        assertEquals("+919242881123", com.example.auth.normalizeToE164Phone("9242881123"))
+        assertEquals("+919242881123", com.example.auth.normalizeToE164Phone("+91 92428-81123"))
+        assertNull(com.example.auth.normalizeToE164Phone("12345"))
+
         var currentLang by mutableStateOf(AppLanguage.BENGALI)
         composeRule.setContent {
             IchchashaktiTheme {
@@ -314,13 +318,14 @@ class IchchashaktiFeatureTest {
             }
         }
 
-        composeRule.onNodeWithTag("google_sign_in_button").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("অ্যাডমিন Google সাইন-ইন").assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_phone_input").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("send_otp_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("অ্যাডমিন OTP পাঠান").assertIsDisplayed()
 
         composeRule.onNodeWithTag("language_toggle_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("google_sign_in_button").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Admin Sign in with Google").assertIsDisplayed()
+        composeRule.onNodeWithTag("send_otp_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Send Admin OTP").assertIsDisplayed()
     }
 }

@@ -282,14 +282,14 @@ fun SettingsScreen(
                     NgoLogoAvatar(logoDataUrl = config.logoDataUrl, size = 56.dp)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${config.ngoNameBn} (${config.ngoNameEn})",
+                            text = config.ngoNameBn,
                             style = MaterialTheme.typography.titleMedium,
                             color = Color.White,
                             fontWeight = FontWeight.Bold
                         )
-                        if (isAdmin && viewModel.currentUserEmail.isNotBlank()) {
+                        if (isAdmin && viewModel.currentUserPhone.isNotBlank()) {
                             Text(
-                                text = viewModel.currentUserEmail,
+                                text = viewModel.currentUserPhone,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.85f)
                             )
@@ -322,7 +322,7 @@ fun SettingsScreen(
             item {
                 Button(
                     onClick = onOpenAdminPanel,
-                    colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary),
+                    colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary, contentColor = Color.White),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -357,7 +357,7 @@ fun SettingsScreen(
                         if (language == AppLanguage.BENGALI) {
                             Button(
                                 onClick = { onSelectLanguage(AppLanguage.BENGALI) },
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
                                 modifier = Modifier.weight(1f).testTag("lang_select_bn")
                             ) { Text("বাংলা") }
                             OutlinedButton(
@@ -371,7 +371,7 @@ fun SettingsScreen(
                             ) { Text("বাংলা") }
                             Button(
                                 onClick = { onSelectLanguage(AppLanguage.ENGLISH) },
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
                                 modifier = Modifier.weight(1f).testTag("lang_select_en")
                             ) { Text("English") }
                         }
@@ -479,16 +479,16 @@ fun SettingsScreen(
             } else {
                 OutlinedButton(
                     onClick = onOpenAdminLogin,
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.5f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
                         .testTag("settings_admin_login_button")
                 ) {
-                    Icon(Icons.Filled.AdminPanelSettings, null, tint = EmeraldPrimary)
+                    Icon(Icons.Filled.AdminPanelSettings, null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(8.dp))
-                    Text(t("অ্যাডমিন লগইন (শুধুমাত্র অ্যাডমিন)", "Admin Login (Admins Only)"), color = EmeraldPrimary)
+                    Text(t("অ্যাডমিন লগইন (মোবাইল OTP)", "Admin Login (Mobile OTP)"), color = MaterialTheme.colorScheme.primary)
                 }
             }
             Spacer(Modifier.height(24.dp))

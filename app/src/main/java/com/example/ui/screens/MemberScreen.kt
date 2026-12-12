@@ -441,7 +441,7 @@ fun MemberScreen(viewModel: NgoViewModel) {
                             .height(54.dp)
                             .testTag("member_submit_button"),
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White)
                     ) {
                         if (isSubmitting) {
                             CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
@@ -560,7 +560,7 @@ fun MemberScreen(viewModel: NgoViewModel) {
                                         .fillMaxWidth()
                                         .testTag("download_member_card_button"),
                                     shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary)
+                                    colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary, contentColor = Color.White)
                                 ) {
                                     Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))

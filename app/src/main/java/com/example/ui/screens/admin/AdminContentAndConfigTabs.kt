@@ -46,6 +46,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -189,7 +190,7 @@ fun AdminEventsAndNewsTab(viewModel: NgoViewModel) {
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
                 modifier = Modifier.fillMaxWidth().testTag("admin_create_event_button")
             ) {
                 Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
@@ -258,7 +259,7 @@ fun AdminEventsAndNewsTab(viewModel: NgoViewModel) {
                             }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary),
+                colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary, contentColor = Color.White),
                 modifier = Modifier.fillMaxWidth().testTag("admin_publish_announcement_button")
             ) {
                 Icon(Icons.Filled.Campaign, null, Modifier.size(18.dp))
@@ -434,7 +435,7 @@ fun AdminBrandingConfigTab(viewModel: NgoViewModel) {
                             .onFailure { Toast.makeText(context, it.localizedMessage ?: "Save failed", Toast.LENGTH_SHORT).show() }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
                 modifier = Modifier.fillMaxWidth().height(52.dp).testTag("admin_save_config_button"),
                 shape = RoundedCornerShape(14.dp)
             ) {

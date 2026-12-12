@@ -39,14 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.authStateFlow
-import com.example.auth.performSignOut
+import com.example.auth.signOutAdmin
 import com.example.data.firebase.NgoCoreRepository
 import com.example.data.firebase.NgoMemberFinanceRepository
 import com.example.data.local.LocalSubmissionStore
@@ -118,6 +117,10 @@ fun IchchashaktiAppRoot() {
         scope.launch { languageStore.setLanguage(chosen) }
     }
 
+    var currentTab by remember { mutableStateOf(MainTab.HOME) }
+    var communityInitialTab by remember { mutableIntStateOf(0) }
+    var overlay by remember { mutableStateOf(OverlayScreen.NONE) }
+
     IchchashaktiTheme {
         CompositionLocalProvider(LocalAppLanguage provides language) {
             val sessionKey = currentUser?.uid ?: "public_visitor"
@@ -125,6 +128,12 @@ fun IchchashaktiAppRoot() {
                 NgoMainShell(
                     user = currentUser,
                     language = language,
+                    currentTab = currentTab,
+                    onCurrentTabChange = { currentTab = it },
+                    communityInitialTab = communityInitialTab,
+                    onCommunityInitialTabChange = { communityInitialTab = it },
+                    overlay = overlay,
+                    onOverlayChange = { overlay = it },
                     onToggleLanguage = toggleLanguage,
                     onSelectLanguage = selectLanguage
                 )
@@ -137,13 +146,15 @@ fun IchchashaktiAppRoot() {
 private fun NgoMainShell(
     user: FirebaseUser?,
     language: AppLanguage,
+    currentTab: MainTab,
+    onCurrentTabChange: (MainTab) -> Unit,
+    communityInitialTab: Int,
+    onCommunityInitialTabChange: (Int) -> Unit,
+    overlay: OverlayScreen,
+    onOverlayChange: (OverlayScreen) -> Unit,
     onToggleLanguage: () -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-
     val viewModel: NgoViewModel = viewModel(
         key = user?.uid ?: "public_visitor",
         factory = viewModelFactory {
@@ -160,8 +171,7 @@ private fun NgoMainShell(
                     coreRepo = coreRepo,
                     memberFinanceRepo = memberFinanceRepo,
                     currentUserId = user?.uid,
-                    currentUserEmail = user?.email.orEmpty(),
-                    isEmailVerified = user?.isEmailVerified == true
+                    currentUserPhone = user?.phoneNumber.orEmpty()
                 )
             }
         }
@@ -169,30 +179,26 @@ private fun NgoMainShell(
 
     val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
 
-    var currentTab by remember { mutableStateOf(MainTab.HOME) }
-    var communityInitialTab by remember { mutableIntStateOf(0) }
-    var overlay by remember { mutableStateOf(OverlayScreen.NONE) }
-
     // Automatically open Admin Panel once Admin Google Sign-In succeeds
-    LaunchedEffect(overlay, isAdmin) {
+    LaunchedEffect(overlay, user?.uid, isAdmin) {
         if (overlay == OverlayScreen.ADMIN_LOGIN && isAdmin) {
-            overlay = OverlayScreen.ADMIN_PANEL
-        } else if (overlay == OverlayScreen.ADMIN_PANEL && !isAdmin) {
-            overlay = OverlayScreen.NONE
+            onOverlayChange(OverlayScreen.ADMIN_PANEL)
+        } else if (overlay == OverlayScreen.ADMIN_PANEL && user == null) {
+            onOverlayChange(OverlayScreen.NONE)
         }
     }
 
     if (overlay != OverlayScreen.NONE) {
-        BackHandler { overlay = OverlayScreen.NONE }
+        BackHandler { onOverlayChange(OverlayScreen.NONE) }
     } else if (currentTab != MainTab.HOME) {
-        BackHandler { currentTab = MainTab.HOME }
+        BackHandler { onCurrentTabChange(MainTab.HOME) }
     }
 
     when (overlay) {
         OverlayScreen.NOTIFICATIONS -> {
             NotificationsScreen(
                 viewModel = viewModel,
-                onBack = { overlay = OverlayScreen.NONE }
+                onBack = { onOverlayChange(OverlayScreen.NONE) }
             )
             return
         }
@@ -201,21 +207,19 @@ private fun NgoMainShell(
                 language = language,
                 onToggleLanguage = onToggleLanguage,
                 onAuthSuccess = {
-                    if (isAdmin) overlay = OverlayScreen.ADMIN_PANEL
+                    if (isAdmin) onOverlayChange(OverlayScreen.ADMIN_PANEL)
                 },
-                onBack = { overlay = OverlayScreen.NONE },
+                onBack = { onOverlayChange(OverlayScreen.NONE) },
                 isSignedInNonAdmin = user != null && !isAdmin,
-                signedInEmail = user?.email.orEmpty(),
-                onSignOutNonAdmin = {
-                    performSignOut(credentialManager = credentialManager, scope = scope)
-                }
+                signedInPhone = user?.phoneNumber.orEmpty(),
+                onSignOutNonAdmin = { signOutAdmin() }
             )
             return
         }
         OverlayScreen.ADMIN_PANEL -> {
             AdminPanelScreen(
                 viewModel = viewModel,
-                onBack = { overlay = OverlayScreen.NONE }
+                onBack = { onOverlayChange(OverlayScreen.NONE) }
             )
             return
         }
@@ -224,13 +228,13 @@ private fun NgoMainShell(
                 viewModel = viewModel,
                 language = language,
                 onSelectLanguage = onSelectLanguage,
-                onOpenAdminPanel = { overlay = OverlayScreen.ADMIN_PANEL },
-                onOpenAdminLogin = { overlay = OverlayScreen.ADMIN_LOGIN },
+                onOpenAdminPanel = { onOverlayChange(OverlayScreen.ADMIN_PANEL) },
+                onOpenAdminLogin = { onOverlayChange(OverlayScreen.ADMIN_LOGIN) },
                 onSignOut = {
-                    performSignOut(credentialManager = credentialManager, scope = scope)
-                    overlay = OverlayScreen.NONE
+                    signOutAdmin()
+                    onOverlayChange(OverlayScreen.NONE)
                 },
-                onBack = { overlay = OverlayScreen.NONE }
+                onBack = { onOverlayChange(OverlayScreen.NONE) }
             )
             return
         }
@@ -245,7 +249,7 @@ private fun NgoMainShell(
                     val selected = currentTab == tab
                     NavigationBarItem(
                         selected = selected,
-                        onClick = { currentTab = tab },
+                        onClick = { onCurrentTabChange(tab) },
                         icon = {
                             Icon(
                                 imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -269,16 +273,16 @@ private fun NgoMainShell(
                     viewModel = viewModel,
                     language = language,
                     onToggleLanguage = onToggleLanguage,
-                    onNavigateMember = { currentTab = MainTab.MEMBER },
-                    onNavigateDonate = { currentTab = MainTab.DONATE },
-                    onNavigateBlood = { currentTab = MainTab.BLOOD },
+                    onNavigateMember = { onCurrentTabChange(MainTab.MEMBER) },
+                    onNavigateDonate = { onCurrentTabChange(MainTab.DONATE) },
+                    onNavigateBlood = { onCurrentTabChange(MainTab.BLOOD) },
                     onNavigateCommunity = { subTab ->
-                        communityInitialTab = subTab
-                        currentTab = MainTab.COMMUNITY
+                        onCommunityInitialTabChange(subTab)
+                        onCurrentTabChange(MainTab.COMMUNITY)
                     },
-                    onNavigateNotifications = { overlay = OverlayScreen.NOTIFICATIONS },
-                    onNavigateAdmin = { overlay = OverlayScreen.ADMIN_PANEL },
-                    onNavigateSettings = { overlay = OverlayScreen.SETTINGS }
+                    onNavigateNotifications = { onOverlayChange(OverlayScreen.NOTIFICATIONS) },
+                    onNavigateAdmin = { onOverlayChange(OverlayScreen.ADMIN_PANEL) },
+                    onNavigateSettings = { onOverlayChange(OverlayScreen.SETTINGS) }
                 )
                 MainTab.MEMBER -> MemberScreen(viewModel = viewModel)
                 MainTab.DONATE -> DonationScreen(viewModel = viewModel)

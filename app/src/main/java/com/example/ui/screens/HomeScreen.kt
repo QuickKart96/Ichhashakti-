@@ -134,22 +134,14 @@ fun HomeScreen(
                 ) {
                     NgoLogoAvatar(logoDataUrl = config.logoDataUrl, size = 48.dp)
                     Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = config.ngoNameBn,
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = EmeraldPrimary,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = config.ngoNameEn,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = SaffronSecondary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    Text(
+                        text = config.ngoNameBn,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -263,7 +255,7 @@ fun HomeScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = onNavigateMember,
-                                colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary),
+                                colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary, contentColor = Color.White),
                                 shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                 modifier = Modifier.testTag("hero_join_member_button")
@@ -635,7 +627,7 @@ fun HomeScreen(
                     ) {
                         Button(
                             onClick = { openDialer(context, config.emergencyPhone) },
-                            colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary),
+                            colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary, contentColor = Color.White),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)

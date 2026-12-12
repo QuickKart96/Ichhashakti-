@@ -8,7 +8,7 @@ const {
 
 const PROJECT_ID = "demo-no-project";
 const DATABASE_ID = "ai-studio-android-ichchash-0e0e01a3-4d9e-4762-9bea-9ce42ea1535a";
-const ADMIN_EMAIL = "bsmrajit84@gmail.com";
+const ADMIN_PHONE = "+919242881123";
 
 let testEnv;
 
@@ -44,7 +44,7 @@ beforeEach(async () => {
 
 test("1. Public visitors (no sign-in) can read public NGO info & cannot list private PII", async () => {
   const pub = dbFor(testEnv.unauthenticatedContext());
-  const admin = dbFor(testEnv.authenticatedContext("admin1", { email: ADMIN_EMAIL, email_verified: true }));
+  const admin = dbFor(testEnv.authenticatedContext("admin1", { phone_number: ADMIN_PHONE }));
 
   await assertSucceeds(
     admin.collection("ngo_config").doc("main").set({
@@ -76,7 +76,7 @@ test("1. Public visitors (no sign-in) can read public NGO info & cannot list pri
 
 test("2. Public member registration without sign-in, duplicate mobile lock, and Admin-only approval", async () => {
   const pub = dbFor(testEnv.unauthenticatedContext());
-  const admin = dbFor(testEnv.authenticatedContext("admin1", { email: ADMIN_EMAIL, email_verified: true }));
+  const admin = dbFor(testEnv.authenticatedContext("admin1", { phone_number: ADMIN_PHONE }));
 
   const docId = "memAutoId1234567890abcd";
   const validMember = {
@@ -146,7 +146,7 @@ test("2. Public member registration without sign-in, duplicate mobile lock, and 
 
 test("3. Public donation + private screenshot upload and Admin-only verification", async () => {
   const pub = dbFor(testEnv.unauthenticatedContext());
-  const admin = dbFor(testEnv.authenticatedContext("admin1", { email: ADMIN_EMAIL, email_verified: true }));
+  const admin = dbFor(testEnv.authenticatedContext("admin1", { phone_number: ADMIN_PHONE }));
 
   const shotId = "shotAutoId1234567890abc";
   const donId = "donAutoId1234567890abcd";
@@ -200,7 +200,7 @@ test("3. Public donation + private screenshot upload and Admin-only verification
   await assertSucceeds(
     admin.collection("donations").doc(donId).update({
       status: "VERIFIED",
-      verifiedBy: ADMIN_EMAIL,
+      verifiedBy: ADMIN_PHONE,
       adminNote: "Confirmed in bank statement",
       updatedAt: pastDate(),
     })
@@ -209,7 +209,7 @@ test("3. Public donation + private screenshot upload and Admin-only verification
 
 test("4. Public blood donor registration, consent-gated search, and Admin blood request verification", async () => {
   const pub = dbFor(testEnv.unauthenticatedContext());
-  const admin = dbFor(testEnv.authenticatedContext("admin1", { email: ADMIN_EMAIL, email_verified: true }));
+  const admin = dbFor(testEnv.authenticatedContext("admin1", { phone_number: ADMIN_PHONE }));
 
   const donor1Id = "donorAutoId1234567890aa";
   const donor2Id = "donorAutoId1234567890bb";
@@ -282,14 +282,15 @@ test("4. Public blood donor registration, consent-gated search, and Admin blood 
 
 test("5. Admin-only security: anti-spoofing, QR/UPI config protection, events, and help desk", async () => {
   const pub = dbFor(testEnv.unauthenticatedContext());
-  const nonAdminSignedIn = dbFor(testEnv.authenticatedContext("userA", { email: "a@example.com", email_verified: true }));
-  const spoofedAdmin = dbFor(testEnv.authenticatedContext("spoof", { email: ADMIN_EMAIL, email_verified: false }));
-  const realAdmin = dbFor(testEnv.authenticatedContext("admin1", { email: ADMIN_EMAIL, email_verified: true }));
+  const nonAdminPhone = dbFor(testEnv.authenticatedContext("userA", { phone_number: "+919999999999" }));
+  const oldGmailUser = dbFor(testEnv.authenticatedContext("gmailUser", { email: "bsmrajit84@gmail.com", email_verified: true }));
+  const realAdmin = dbFor(testEnv.authenticatedContext("admin1", { phone_number: ADMIN_PHONE }));
 
-  // Unauthenticated, non-admin, and unverified spoofed admin CANNOT become admin or modify QR/UPI
-  await assertFails(pub.collection("admins").doc("pub1").set({ userId: "pub1", email: "x@y.com", name: "X", createdAt: pastDate() }));
-  await assertFails(nonAdminSignedIn.collection("admins").doc("userA").set({ userId: "userA", email: "a@example.com", name: "A", createdAt: pastDate() }));
-  await assertFails(spoofedAdmin.collection("ngo_config").doc("main").set({ ngoNameBn: "ইচ্ছাশক্তি", ngoNameEn: "ICHCHASHAKTI", upiId: "fake@upi", updatedAt: pastDate() }));
+  // Unauthenticated, unauthorized phone number, and Gmail-only users CANNOT become admin or modify QR/UPI
+  await assertFails(pub.collection("admins").doc("pub1").set({ userId: "pub1", email: "+919999999999", name: "X", createdAt: pastDate() }));
+  await assertFails(nonAdminPhone.collection("admins").doc("userA").set({ userId: "userA", email: "+919999999999", name: "A", createdAt: pastDate() }));
+  await assertFails(oldGmailUser.collection("ngo_config").doc("main").set({ ngoNameBn: "ইচ্ছাশক্তি", ngoNameEn: "ICHCHASHAKTI", upiId: "fake@upi", updatedAt: pastDate() }));
+  await assertFails(nonAdminPhone.collection("ngo_config").doc("main").set({ ngoNameBn: "ইচ্ছাশক্তি", ngoNameEn: "ICHCHASHAKTI", upiId: "fake@upi", updatedAt: pastDate() }));
   await assertFails(pub.collection("ngo_config").doc("main").set({ ngoNameBn: "ইচ্ছাশক্তি", ngoNameEn: "ICHCHASHAKTI", upiId: "fake@upi", updatedAt: pastDate() }));
 
   // Real Admin updates QR/UPI & creates event

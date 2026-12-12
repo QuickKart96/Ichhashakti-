@@ -40,8 +40,7 @@ class NgoViewModel(
     val coreRepo: NgoCoreRepository,
     val memberFinanceRepo: NgoMemberFinanceRepository,
     val currentUserId: String?,
-    val currentUserEmail: String,
-    val isEmailVerified: Boolean
+    val currentUserPhone: String
 ) : ViewModel() {
 
     private companion object {
@@ -53,10 +52,12 @@ class NgoViewModel(
 
     val isSignedIn: Boolean = !currentUserId.isNullOrBlank()
 
-    private val initialIsAdmin =
-        isSignedIn && currentUserEmail.equals(NgoConstants.BOOTSTRAP_ADMIN_EMAIL, ignoreCase = true) && isEmailVerified
+    val currentAdminLabel: String = currentUserPhone.ifBlank { "Admin" }
 
-    val isAdmin: StateFlow<Boolean> = coreRepo.observeIsAdmin(currentUserId, currentUserEmail, isEmailVerified)
+    private val initialIsAdmin =
+        isSignedIn && currentUserPhone.trim() == NgoConstants.BOOTSTRAP_ADMIN_PHONE
+
+    val isAdmin: StateFlow<Boolean> = coreRepo.observeIsAdmin(currentUserId, currentUserPhone)
         .asUiState(OperationType.GET, "admins/${currentUserId.orEmpty()}", currentUserId)
         .map { state ->
             when (state) {

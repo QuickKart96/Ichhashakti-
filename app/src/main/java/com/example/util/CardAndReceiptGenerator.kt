@@ -63,7 +63,7 @@ object CardAndReceiptGenerator {
             textSize = 44f
             typeface = Typeface.DEFAULT_BOLD
         }
-        canvas.drawText("${config.ngoNameBn} (${config.ngoNameEn})", 184f, 84f, titlePaint)
+        canvas.drawText(config.ngoNameBn, 184f, 84f, titlePaint)
 
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#D0F0DF")
@@ -133,7 +133,7 @@ object CardAndReceiptGenerator {
             typeface = Typeface.DEFAULT_BOLD
         }
         canvas.drawText("Registered: ${member.registrationDate}", 48f, 634f, footText)
-        canvas.drawText("Verified Digital ID — ${config.ngoNameEn}", 580f, 634f, footText)
+        canvas.drawText("Verified Digital ID — ${config.ngoNameBn}", 580f, 634f, footText)
 
         val dir = File(context.cacheDir, "cards").apply { mkdirs() }
         val outFile = File(dir, "Ichchashakti_Card_${member.membershipId}.png")
@@ -173,7 +173,7 @@ object CardAndReceiptGenerator {
             textSize = 46f
             typeface = Typeface.DEFAULT_BOLD
         }
-        canvas.drawText("${config.ngoNameBn} (${config.ngoNameEn})", 214f, 108f, titlePaint)
+        canvas.drawText(config.ngoNameBn, 214f, 108f, titlePaint)
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#D0F0DF")
             textSize = 28f
@@ -240,7 +240,7 @@ object CardAndReceiptGenerator {
             textSize = 24f
         }
         canvas.drawText(
-            "Thank you for supporting ${config.ngoNameEn} Social Welfare initiatives.",
+            "Thank you for supporting ${config.ngoNameBn} Social Welfare initiatives.",
             72f,
             1240f,
             notePaint
@@ -285,7 +285,7 @@ object CardAndReceiptGenerator {
             append("th{background:#0D5839;color:#fff;padding:6px;text-align:left;}")
             append("td{border-bottom:1px solid #ddd;padding:6px;}")
             append("</style></head><body>")
-            append("<h2>ইচ্ছাশক্তি (ICHCHASHAKTI) — ${esc(reportTitle)}</h2>")
+            append("<h2>ইচ্ছাশক্তি — ${esc(reportTitle)}</h2>")
             append("<p>Generated: ${IdGenerators.todayIso()} | Total Records: ${rows.size}</p>")
             append("<table><thead><tr>")
             headers.forEach { append("<th>${esc(it)}</th>") }

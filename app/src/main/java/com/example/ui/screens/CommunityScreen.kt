@@ -296,7 +296,7 @@ fun CommunityScreen(
                                             Button(
                                                 onClick = { regTargetEvent = ev },
                                                 enabled = !alreadyRegistered,
-                                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
                                                 modifier = Modifier.weight(1f).testTag("register_event_button")
                                             ) {
                                                 Text(
@@ -440,7 +440,7 @@ fun CommunityScreen(
                         },
                         enabled = !volSubmitting && !volCompressing,
                         modifier = Modifier.fillMaxWidth().height(52.dp).testTag("volunteer_submit_button"),
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         if (volSubmitting) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
@@ -515,7 +515,7 @@ fun CommunityScreen(
                         },
                         enabled = !helpBusy,
                         modifier = Modifier.fillMaxWidth().height(52.dp).testTag("help_submit_button"),
-                        colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary),
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary, contentColor = Color.White),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         if (helpBusy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)

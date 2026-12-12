@@ -155,7 +155,7 @@ fun AdminMembersTab(viewModel: NgoViewModel) {
                                         }
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
                             modifier = Modifier.weight(1f).testTag("approve_member_${m.id}")
                         ) {
                             Icon(Icons.Filled.Check, null, Modifier.size(16.dp))
@@ -252,20 +252,20 @@ fun AdminDonationsAndExpensesTab(viewModel: NgoViewModel) {
                         Button(
                             onClick = {
                                 scope.launch {
-                                    viewModel.memberFinanceRepo.verifyDonation(d, "VERIFIED", viewModel.currentUserEmail, "Payment verified")
+                                    viewModel.memberFinanceRepo.verifyDonation(d, "VERIFIED", viewModel.currentAdminLabel, "Payment verified")
                                         .onSuccess {
                                             viewModel.syncLiveStatsToCloud()
                                             Toast.makeText(context, tr(lang, "অনুদান যাচাইকৃত!", "Donation Verified!"), Toast.LENGTH_SHORT).show()
                                         }
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
                             modifier = Modifier.weight(1f).testTag("verify_donation_${d.id}")
                         ) { Text(t("যাচাই করুন", "Verify")) }
                         OutlinedButton(
                             onClick = {
                                 scope.launch {
-                                    viewModel.memberFinanceRepo.verifyDonation(d, "REJECTED", viewModel.currentUserEmail, "Payment could not be verified")
+                                    viewModel.memberFinanceRepo.verifyDonation(d, "REJECTED", viewModel.currentAdminLabel, "Payment could not be verified")
                                         .onSuccess { Toast.makeText(context, "Donation Rejected", Toast.LENGTH_SHORT).show() }
                                 }
                             },
@@ -307,7 +307,7 @@ fun AdminDonationsAndExpensesTab(viewModel: NgoViewModel) {
                                 }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary),
+                    colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary, contentColor = Color.White),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
@@ -378,7 +378,7 @@ fun AdminBloodTab(viewModel: NgoViewModel) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(
                             onClick = { scope.launch { viewModel.memberFinanceRepo.updateBloodRequestStatus(req, "VERIFIED") } },
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
                             modifier = Modifier.weight(1f)
                         ) { Text(t("যাচাই", "Verify")) }
                         OutlinedButton(
@@ -451,7 +451,7 @@ fun AdminVolunteersAndHelpTab(viewModel: NgoViewModel) {
                                     viewModel.syncLiveStatsToCloud()
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
                             modifier = Modifier.weight(1f)
                         ) { Text(t("অনুমোদন", "Approve")) }
                         OutlinedButton(
@@ -486,7 +486,7 @@ fun AdminVolunteersAndHelpTab(viewModel: NgoViewModel) {
                             responseText = h.adminResponse
                             responseStatus = "RESOLVED"
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary),
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary, contentColor = Color.White),
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(t("উত্তর দিন / আপডেট করুন", "Respond & Update Status")) }
                 }

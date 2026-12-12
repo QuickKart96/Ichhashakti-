@@ -37,7 +37,7 @@ class NgoCoreRepository(
 
     private fun requireAdminUserId(): String =
         auth.currentUser?.uid
-            ?: throw IllegalStateException("Admin must sign in with Google to perform this action.")
+            ?: throw IllegalStateException("Admin must sign in with an authorized mobile number to perform this action.")
 
     suspend fun resolveActorId(): String =
         auth.currentUser?.uid ?: submissionStore.getOrCreateClientId()
@@ -65,9 +65,9 @@ class NgoCoreRepository(
 
     // --- ADMIN ROLE CHECK (STRICTLY AUTHENTICATED) ---
 
-    fun observeIsAdmin(uid: String?, email: String?, emailVerified: Boolean): Flow<Boolean> {
+    fun observeIsAdmin(uid: String?, phoneNumber: String?): Flow<Boolean> {
         if (uid.isNullOrBlank()) return flowOf(false)
-        val isBootstrapAdmin = email?.equals(NgoConstants.BOOTSTRAP_ADMIN_EMAIL, ignoreCase = true) == true && emailVerified
+        val isBootstrapAdmin = phoneNumber?.trim() == NgoConstants.BOOTSTRAP_ADMIN_PHONE
         return db.collection("admins").document(uid)
             .snapshots()
             .map { snapshot -> isBootstrapAdmin || snapshot.exists() }
@@ -134,7 +134,7 @@ class NgoCoreRepository(
             requireAdminUserId()
             val payload = mapOf(
                 "ngoNameBn" to config.ngoNameBn.trim().ifEmpty { "ইচ্ছাশক্তি" },
-                "ngoNameEn" to config.ngoNameEn.trim().ifEmpty { "ICHCHASHAKTI" },
+                "ngoNameEn" to config.ngoNameEn.trim().ifEmpty { "ইচ্ছাশক্তি" },
                 "welcomeMessageBn" to config.welcomeMessageBn.trim(),
                 "welcomeMessageEn" to config.welcomeMessageEn.trim(),
                 "aboutBn" to config.aboutBn.trim(),

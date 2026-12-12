@@ -468,7 +468,7 @@ fun DonationScreen(viewModel: NgoViewModel) {
                             .height(54.dp)
                             .testTag("donation_submit_button"),
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White)
                     ) {
                         if (isSubmitting) {
                             CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)

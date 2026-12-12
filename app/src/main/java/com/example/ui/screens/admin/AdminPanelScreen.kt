@@ -211,7 +211,7 @@ private fun AdminOverviewAndExportTab(viewModel: NgoViewModel) {
                             }
                         },
                         enabled = !busy,
-                        colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary),
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary, contentColor = Color.White),
                         modifier = Modifier.fillMaxWidth().testTag("admin_sync_stats_button")
                     ) {
                         Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp))
@@ -360,7 +360,7 @@ private fun ExportDatasetCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onExportXlsx,
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     modifier = Modifier.weight(1f).testTag("${testTagPrefix}_xlsx")
                 ) {

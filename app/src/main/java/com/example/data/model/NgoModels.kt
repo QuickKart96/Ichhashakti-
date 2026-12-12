@@ -24,7 +24,7 @@ object NgoConstants {
     val HELP_CATEGORIES = listOf("EMERGENCY", "EDUCATION", "MEDICAL", "FOOD", "COMPLAINT")
     val ANNOUNCEMENT_TYPES = listOf("NEWS", "NOTICE", "EVENT", "BLOOD_ALERT", "GENERAL")
     val QUICK_DONATION_AMOUNTS = listOf(50, 100, 200, 500, 1000)
-    const val BOOTSTRAP_ADMIN_EMAIL = "bsmrajit84@gmail.com"
+    const val BOOTSTRAP_ADMIN_PHONE = "+919242881123"
 }
 
 object IdGenerators {
@@ -71,7 +71,7 @@ data class AdminRecord(
 data class NgoConfig(
     @DocumentId val id: String = "",
     val ngoNameBn: String = "ইচ্ছাশক্তি",
-    val ngoNameEn: String = "ICHCHASHAKTI",
+    val ngoNameEn: String = "ইচ্ছাশক্তি",
     val welcomeMessageBn: String = "মানবতার সেবায়, একসাথে আগামীর পথে — ইচ্ছাশক্তি সমাজকল্যাণ সংস্থায় আপনাকে স্বাগতম।",
     val welcomeMessageEn: String = "Serving humanity together for a brighter tomorrow — Welcome to Ichchashakti Social Welfare NGO.",
     val aboutBn: String = "ইচ্ছাশক্তি একটি নিবন্ধিত অলাভজনক সমাজকল্যাণ সংস্থা, যা রক্তদান, শিক্ষা সহায়তা, খাদ্য বিতরণ, স্বাস্থ্য শিবির এবং পরিবেশ সুরক্ষায় কাজ করে চলেছে।",

@@ -316,7 +316,7 @@ fun BloodBankScreen(viewModel: NgoViewModel) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Button(
                                             onClick = { openDialer(context, donor.mobileNumber) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
                                             shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier.weight(1f).testTag("call_donor_button")
                                         ) {
@@ -553,7 +553,7 @@ fun BloodBankScreen(viewModel: NgoViewModel) {
                         },
                         enabled = !donorBusy,
                         modifier = Modifier.fillMaxWidth().height(52.dp).testTag("donor_submit_button"),
-                        colors = ButtonDefaults.buttonColors(containerColor = BloodCrimson),
+                        colors = ButtonDefaults.buttonColors(containerColor = BloodCrimson, contentColor = Color.White),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         if (donorBusy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
@@ -615,7 +615,7 @@ fun BloodBankScreen(viewModel: NgoViewModel) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         onClick = { openDialer(context, req.contactNumber) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = BloodCrimson),
+                                        colors = ButtonDefaults.buttonColors(containerColor = BloodCrimson, contentColor = Color.White),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(Icons.Filled.Call, null, Modifier.size(16.dp))
@@ -763,7 +763,7 @@ fun BloodBankScreen(viewModel: NgoViewModel) {
                         },
                         enabled = !reqBusy,
                         modifier = Modifier.fillMaxWidth().height(52.dp).testTag("blood_req_submit_button"),
-                        colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary),
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary, contentColor = Color.White),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         if (reqBusy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
