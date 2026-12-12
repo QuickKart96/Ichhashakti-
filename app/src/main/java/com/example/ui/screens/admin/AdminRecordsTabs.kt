@@ -1,0 +1,528 @@
+package com.example.ui.screens.admin
+
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.HelpRequest
+import com.example.data.model.IdGenerators
+import com.example.data.model.UiState
+import com.example.i18n.LocalAppLanguage
+import com.example.i18n.t
+import com.example.i18n.tr
+import com.example.ui.components.RemoteMediaImage
+import com.example.ui.components.StatusBadge
+import com.example.ui.theme.BloodCrimson
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.SaffronSecondary
+import com.example.ui.viewmodel.NgoViewModel
+import com.example.util.CardAndReceiptGenerator
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AdminMembersTab(viewModel: NgoViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val members by viewModel.allMembers.collectAsStateWithLifecycle()
+
+    var search by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf("ALL") }
+
+    val filtered = remember(members, search, statusFilter) {
+        members.filter { m ->
+            val stOk = statusFilter == "ALL" || m.status == statusFilter
+            val q = search.trim()
+            val qOk = q.isEmpty() || m.fullName.contains(q, true) || m.mobileNumber.contains(q) || m.membershipId.contains(q, true) || m.district.contains(q, true)
+            stOk && qOk
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                label = { Text(t("নাম / মোবাইল / আইডি দিয়ে খুঁজুন", "Search name, mobile, ID, district")) },
+                leadingIcon = { Icon(Icons.Filled.Search, null) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("admin_member_search_input")
+            )
+            Spacer(Modifier.height(6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("ALL", "PENDING", "APPROVED", "REJECTED").forEach { st ->
+                    FilterChip(
+                        selected = statusFilter == st,
+                        onClick = { statusFilter = st },
+                        label = { Text(st) }
+                    )
+                }
+            }
+        }
+        items(filtered, key = { it.id }) { m ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(m.membershipId, fontWeight = FontWeight.Bold, color = EmeraldPrimary)
+                        StatusBadge(m.status)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RemoteMediaImage(
+                            mediaId = m.photoMediaId,
+                            coreRepo = viewModel.coreRepo,
+                            contentDescription = m.fullName,
+                            modifier = Modifier.size(60.dp).clip(RoundedCornerShape(10.dp))
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(m.fullName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text("${t("পিতা/মাতা", "Parent")}: ${m.parentName}", style = MaterialTheme.typography.bodySmall)
+                            Text("${m.mobileNumber} • ${m.district}, ${m.pinCode}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${m.membershipCategory} • ${m.registrationDate}", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    viewModel.memberFinanceRepo.updateMemberStatus(m, "APPROVED", "Approved by Admin")
+                                        .onSuccess {
+                                            viewModel.syncLiveStatsToCloud()
+                                            Toast.makeText(context, "Member Approved", Toast.LENGTH_SHORT).show()
+                                        }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                            modifier = Modifier.weight(1f).testTag("approve_member_${m.id}")
+                        ) {
+                            Icon(Icons.Filled.Check, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(t("অনুমোদন", "Approve"))
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    viewModel.memberFinanceRepo.updateMemberStatus(m, "REJECTED", "Application rejected by Admin")
+                                        .onSuccess { Toast.makeText(context, "Member Rejected", Toast.LENGTH_SHORT).show() }
+                                }
+                            },
+                            modifier = Modifier.weight(1f).testTag("reject_member_${m.id}")
+                        ) {
+                            Icon(Icons.Filled.Close, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                            Spacer(Modifier.width(4.dp))
+                            Text(t("বাতিল", "Reject"), color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AdminDonationsAndExpensesTab(viewModel: NgoViewModel) {
+    val context = LocalContext.current
+    val lang = LocalAppLanguage.current
+    val scope = rememberCoroutineScope()
+    val donations by viewModel.allDonations.collectAsStateWithLifecycle()
+    val expensesState by viewModel.expenses.collectAsStateWithLifecycle()
+    val config by viewModel.ngoConfig.collectAsStateWithLifecycle()
+    val expenses = (expensesState as? UiState.Success)?.data ?: emptyList()
+
+    var inspectMediaId by remember { mutableStateOf<String?>(null) }
+
+    // Add Expense fields
+    var expTitle by remember { mutableStateOf("") }
+    var expCategory by remember { mutableStateOf("") }
+    var expAmount by remember { mutableStateOf("") }
+    var expDate by remember { mutableStateOf(IdGenerators.todayIso()) }
+    var expNotes by remember { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(t("অনুদান যাচাইকরণ", "Verify Donations"), style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
+        }
+        items(donations, key = { it.id }) { d ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(d.receiptNumber, fontWeight = FontWeight.Bold, color = EmeraldPrimary)
+                        StatusBadge(d.status)
+                    }
+                    Text("₹${d.amount.toLong()} — ${d.donorName} (${d.mobileNumber})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("${t("উদ্দেশ্য", "Purpose")}: ${d.purpose} • UTR: ${d.upiReference.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (d.paymentScreenshotMediaId.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = { inspectMediaId = d.paymentScreenshotMediaId },
+                                modifier = Modifier.weight(1f).testTag("view_screenshot_${d.id}")
+                            ) {
+                                Icon(Icons.Filled.Image, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(t("স্ক্রিনশট", "Proof"))
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val f = CardAndReceiptGenerator.generateDonationReceiptFile(context, d, config)
+                                CardAndReceiptGenerator.shareImageFile(context, f, "Receipt ${d.receiptNumber}")
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.Download, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(t("রসিদ", "Receipt"))
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    viewModel.memberFinanceRepo.verifyDonation(d, "VERIFIED", viewModel.currentUserEmail, "Payment verified")
+                                        .onSuccess {
+                                            viewModel.syncLiveStatsToCloud()
+                                            Toast.makeText(context, tr(lang, "অনুদান যাচাইকৃত!", "Donation Verified!"), Toast.LENGTH_SHORT).show()
+                                        }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                            modifier = Modifier.weight(1f).testTag("verify_donation_${d.id}")
+                        ) { Text(t("যাচাই করুন", "Verify")) }
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    viewModel.memberFinanceRepo.verifyDonation(d, "REJECTED", viewModel.currentUserEmail, "Payment could not be verified")
+                                        .onSuccess { Toast.makeText(context, "Donation Rejected", Toast.LENGTH_SHORT).show() }
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(t("বাতিল", "Reject"), color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+        }
+
+        // Expense Ledger Management
+        item {
+            Spacer(Modifier.height(8.dp))
+            Text(t("ব্যয়ের হিসাব যোগ করুন", "Add NGO Expense Entry"), style = MaterialTheme.typography.titleMedium, color = SaffronSecondary, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = expTitle, onValueChange = { expTitle = it }, label = { Text(t("ব্যয়ের শিরোনাম *", "Expense Title *")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = expCategory, onValueChange = { expCategory = it }, label = { Text(t("বিভাগ *", "Category *")) }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = expAmount, onValueChange = { expAmount = it }, label = { Text(t("পরিমাণ ₹ *", "Amount ₹ *")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = expDate, onValueChange = { expDate = it }, label = { Text(t("তারিখ *", "Date *")) }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = expNotes, onValueChange = { expNotes = it }, label = { Text(t("বিবরণ", "Notes")) }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                Button(
+                    onClick = {
+                        val amt = expAmount.toDoubleOrNull()
+                        if (expTitle.trim().length < 2 || expCategory.trim().length < 2 || amt == null || amt <= 0) {
+                            Toast.makeText(context, "Enter valid expense details", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        scope.launch {
+                            viewModel.memberFinanceRepo.addExpense(expTitle, expCategory, amt, expDate, expNotes)
+                                .onSuccess {
+                                    expTitle = ""; expCategory = ""; expAmount = ""; expNotes = ""
+                                    viewModel.syncLiveStatsToCloud()
+                                    Toast.makeText(context, "Expense added", Toast.LENGTH_SHORT).show()
+                                }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(t("ব্যয় সংরক্ষণ করুন", "Record Expense"))
+                }
+            }
+        }
+        items(expenses, key = { "e_${it.id}" }) { e ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${e.title} — ₹${e.amount.toLong()}", fontWeight = FontWeight.Bold)
+                        Text("${e.category} • ${e.expenseDate}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    IconButton(onClick = {
+                        scope.launch {
+                            viewModel.memberFinanceRepo.deleteExpense(e.id)
+                            viewModel.syncLiveStatsToCloud()
+                        }
+                    }) { Icon(Icons.Filled.Delete, contentDescription = "Delete expense", tint = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+    }
+
+    if (inspectMediaId != null) {
+        AlertDialog(
+            onDismissRequest = { inspectMediaId = null },
+            title = { Text(t("পেমেন্ট স্ক্রিনশট", "Payment Proof Screenshot")) },
+            text = {
+                RemoteMediaImage(
+                    mediaId = inspectMediaId!!,
+                    coreRepo = viewModel.coreRepo,
+                    contentDescription = "Payment screenshot",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().height(360.dp).clip(RoundedCornerShape(12.dp))
+                )
+            },
+            confirmButton = { TextButton(onClick = { inspectMediaId = null }) { Text(t("বন্ধ করুন", "Close")) } }
+        )
+    }
+}
+
+@Composable
+fun AdminBloodTab(viewModel: NgoViewModel) {
+    val scope = rememberCoroutineScope()
+    val requests by viewModel.allBloodRequests.collectAsStateWithLifecycle()
+    val donors by viewModel.allBloodDonors.collectAsStateWithLifecycle()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(t("জরুরি রক্তের আবেদন যাচাই (${requests.size})", "Verify Emergency Blood Requests (${requests.size})"), style = MaterialTheme.typography.titleMedium, color = BloodCrimson, fontWeight = FontWeight.Bold)
+        }
+        items(requests, key = { it.id }) { req ->
+            Card(modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, BloodCrimson.copy(0.3f))) {
+                Column(Modifier.padding(14.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${req.bloodGroup} (${req.unitsNeeded}u) • ${req.patientName}", fontWeight = FontWeight.Bold)
+                        StatusBadge(req.status)
+                    }
+                    Text("${req.hospitalName}, ${req.hospitalLocation} • ${req.contactNumber}", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(
+                            onClick = { scope.launch { viewModel.memberFinanceRepo.updateBloodRequestStatus(req, "VERIFIED") } },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                            modifier = Modifier.weight(1f)
+                        ) { Text(t("যাচাই", "Verify")) }
+                        OutlinedButton(
+                            onClick = { scope.launch { viewModel.memberFinanceRepo.updateBloodRequestStatus(req, "FULFILLED") } },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(t("সম্পন্ন", "Fulfill")) }
+                        OutlinedButton(
+                            onClick = { scope.launch { viewModel.memberFinanceRepo.updateBloodRequestStatus(req, "REJECTED") } },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(t("বাতিল", "Reject"), color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+        }
+        item {
+            Spacer(Modifier.height(6.dp))
+            Text(t("নিবন্ধিত রক্তদাতা (${donors.size})", "Registered Blood Donors (${donors.size})"), style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
+        }
+        items(donors, key = { "d_${it.id}" }) { d ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${d.donorName} (${d.bloodGroup})", fontWeight = FontWeight.Bold)
+                        Text("${d.mobileNumber} • ${d.district} • ${if (d.consentToShare) "Consented" else "Private"}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    IconButton(onClick = {
+                        scope.launch {
+                            viewModel.memberFinanceRepo.deleteBloodDonor(d.id)
+                            viewModel.syncLiveStatsToCloud()
+                        }
+                    }) { Icon(Icons.Filled.Delete, contentDescription = "Delete donor", tint = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AdminVolunteersAndHelpTab(viewModel: NgoViewModel) {
+    val scope = rememberCoroutineScope()
+    val volunteers by viewModel.allVolunteers.collectAsStateWithLifecycle()
+    val helpReqs by viewModel.allHelpRequests.collectAsStateWithLifecycle()
+
+    var respondTarget by remember { mutableStateOf<HelpRequest?>(null) }
+    var responseText by remember { mutableStateOf("") }
+    var responseStatus by remember { mutableStateOf("RESOLVED") }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(t("স্বেচ্ছাসেবক আবেদন (${volunteers.size})", "Volunteer Applications (${volunteers.size})"), style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
+        }
+        items(volunteers, key = { it.id }) { v ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${v.fullName} (${v.volunteerIdCode})", fontWeight = FontWeight.Bold)
+                        StatusBadge(v.status)
+                    }
+                    Text("${v.mobileNumber} • ${v.district} • ${v.skills}", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    viewModel.memberFinanceRepo.updateVolunteerStatus(v, "APPROVED", "Welcome to Ichchashakti team!")
+                                    viewModel.syncLiveStatsToCloud()
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                            modifier = Modifier.weight(1f)
+                        ) { Text(t("অনুমোদন", "Approve")) }
+                        OutlinedButton(
+                            onClick = { scope.launch { viewModel.memberFinanceRepo.updateVolunteerStatus(v, "REJECTED", "Application declined") } },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(t("বাতিল", "Reject"), color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(8.dp))
+            Text(t("সাহায্য ও অভিযোগসমূহ (${helpReqs.size})", "Help & Support Tickets (${helpReqs.size})"), style = MaterialTheme.typography.titleMedium, color = SaffronSecondary, fontWeight = FontWeight.Bold)
+        }
+        items(helpReqs, key = { "h_${it.id}" }) { h ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${h.category}: ${h.subject}", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        StatusBadge(h.status)
+                    }
+                    Text("${h.requesterName} (${h.mobileNumber}) • ${h.district}", style = MaterialTheme.typography.bodySmall)
+                    Text(h.description, style = MaterialTheme.typography.bodySmall)
+                    if (h.adminResponse.isNotBlank()) {
+                        Text("Response: ${h.adminResponse}", style = MaterialTheme.typography.bodySmall, color = EmeraldPrimary)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            respondTarget = h
+                            responseText = h.adminResponse
+                            responseStatus = "RESOLVED"
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(t("উত্তর দিন / আপডেট করুন", "Respond & Update Status")) }
+                }
+            }
+        }
+    }
+
+    val target = respondTarget
+    if (target != null) {
+        AlertDialog(
+            onDismissRequest = { respondTarget = null },
+            title = { Text(t("আবেদনের উত্তর দিন", "Respond to Help Request")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("IN_REVIEW", "RESOLVED", "CLOSED").forEach { st ->
+                            FilterChip(selected = responseStatus == st, onClick = { responseStatus = st }, label = { Text(st) })
+                        }
+                    }
+                    OutlinedTextField(
+                        value = responseText,
+                        onValueChange = { responseText = it },
+                        label = { Text(t("অ্যাডমিন উত্তর", "Admin Response")) },
+                        minLines = 3
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    scope.launch {
+                        viewModel.coreRepo.respondHelpRequest(target, responseStatus, responseText)
+                        respondTarget = null
+                    }
+                }) { Text(t("সংরক্ষণ", "Save")) }
+            },
+            dismissButton = { TextButton(onClick = { respondTarget = null }) { Text(t("বাতিল", "Cancel")) } }
+        )
+    }
+}

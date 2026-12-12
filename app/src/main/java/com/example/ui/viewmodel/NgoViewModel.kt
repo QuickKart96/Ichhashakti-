@@ -1,0 +1,299 @@
+package com.example.ui.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.firebase.NgoCoreRepository
+import com.example.data.firebase.NgoMemberFinanceRepository
+import com.example.data.firebase.OperationType
+import com.example.data.firebase.asUiState
+import com.example.data.model.AdminRecord
+import com.example.data.model.Announcement
+import com.example.data.model.BloodDonor
+import com.example.data.model.BloodRequest
+import com.example.data.model.Donation
+import com.example.data.model.EventRegistration
+import com.example.data.model.Expense
+import com.example.data.model.HelpRequest
+import com.example.data.model.Member
+import com.example.data.model.NgoConfig
+import com.example.data.model.NgoConstants
+import com.example.data.model.NgoEvent
+import com.example.data.model.NgoStats
+import com.example.data.model.UiState
+import com.example.data.model.UserNotification
+import com.example.data.model.Volunteer
+import com.google.firebase.Timestamp
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class NgoViewModel(
+    val coreRepo: NgoCoreRepository,
+    val memberFinanceRepo: NgoMemberFinanceRepository,
+    val currentUserId: String?,
+    val currentUserEmail: String,
+    val isEmailVerified: Boolean
+) : ViewModel() {
+
+    private companion object {
+        const val STOP_TIMEOUT_MS = 5000L
+    }
+
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    val isSignedIn: Boolean = !currentUserId.isNullOrBlank()
+
+    private val initialIsAdmin =
+        isSignedIn && currentUserEmail.equals(NgoConstants.BOOTSTRAP_ADMIN_EMAIL, ignoreCase = true) && isEmailVerified
+
+    val isAdmin: StateFlow<Boolean> = coreRepo.observeIsAdmin(currentUserId, currentUserEmail, isEmailVerified)
+        .asUiState(OperationType.GET, "admins/${currentUserId.orEmpty()}", currentUserId)
+        .map { state ->
+            when (state) {
+                is UiState.Success -> state.data
+                else -> initialIsAdmin
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), initialIsAdmin)
+
+    // --- PUBLIC STREAMS (NO SIGN-IN REQUIRED) ---
+
+    val ngoConfig: StateFlow<NgoConfig> = coreRepo.observeNgoConfig()
+        .asUiState(OperationType.GET, "ngo_config/main", currentUserId)
+        .map { (it as? UiState.Success)?.data ?: NgoConfig() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), NgoConfig())
+
+    val ngoStats: StateFlow<NgoStats> = coreRepo.observeNgoStats()
+        .asUiState(OperationType.GET, "ngo_stats/summary", currentUserId)
+        .map { (it as? UiState.Success)?.data ?: NgoStats() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), NgoStats())
+
+    val announcements: StateFlow<UiState<List<Announcement>>> = coreRepo.observeAnnouncements()
+        .asUiState(OperationType.LIST, "announcements", currentUserId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
+
+    val events: StateFlow<UiState<List<NgoEvent>>> = coreRepo.observePublicEvents()
+        .asUiState(OperationType.LIST, "events", currentUserId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
+
+    val expenses: StateFlow<UiState<List<Expense>>> = memberFinanceRepo.observeExpenses()
+        .asUiState(OperationType.LIST, "expenses", currentUserId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
+
+    val consentedBloodDonors: StateFlow<UiState<List<BloodDonor>>> = memberFinanceRepo.observeConsentedBloodDonors()
+        .asUiState(OperationType.LIST, "blood_donors", currentUserId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
+
+    val verifiedBloodRequests: StateFlow<UiState<List<BloodRequest>>> = memberFinanceRepo.observeVerifiedBloodRequests()
+        .asUiState(OperationType.LIST, "blood_requests", currentUserId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
+
+    // --- DEVICE-TRACKED SUBMISSIONS (LIVE STATUS WITHOUT REQUIRING LOGIN) ---
+
+    val myMembers: StateFlow<UiState<List<Member>>> = coreRepo.submissionStore.memberIds
+        .flatMapLatest { ids -> memberFinanceRepo.observeMembersByIds(ids) }
+        .asUiState(OperationType.GET, "members", currentUserId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Success(emptyList()))
+
+    val myDonations: StateFlow<UiState<List<Donation>>> = coreRepo.submissionStore.donationIds
+        .flatMapLatest { ids -> memberFinanceRepo.observeDonationsByIds(ids) }
+        .asUiState(OperationType.GET, "donations", currentUserId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Success(emptyList()))
+
+    val myBloodDonors: StateFlow<UiState<List<BloodDonor>>> = coreRepo.submissionStore.bloodDonorIds
+        .flatMapLatest { ids -> memberFinanceRepo.observeBloodDonorsByIds(ids) }
+        .asUiState(OperationType.GET, "blood_donors", currentUserId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Success(emptyList()))
+
+    val myBloodRequests: StateFlow<UiState<List<BloodRequest>>> = coreRepo.submissionStore.bloodRequestIds
+        .flatMapLatest { ids -> memberFinanceRepo.observeBloodRequestsByIds(ids) }
+        .asUiState(OperationType.GET, "blood_requests", currentUserId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Success(emptyList()))
+
+    val myVolunteers: StateFlow<UiState<List<Volunteer>>> = coreRepo.submissionStore.volunteerIds
+        .flatMapLatest { ids -> memberFinanceRepo.observeVolunteersByIds(ids) }
+        .asUiState(OperationType.GET, "volunteers", currentUserId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Success(emptyList()))
+
+    val myHelpRequests: StateFlow<UiState<List<HelpRequest>>> = coreRepo.submissionStore.helpRequestIds
+        .flatMapLatest { ids -> coreRepo.observeHelpRequestsByIds(ids) }
+        .asUiState(OperationType.GET, "help_requests", currentUserId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Success(emptyList()))
+
+    val myEventRegistrations: StateFlow<UiState<List<EventRegistration>>> = coreRepo.submissionStore.eventRegIds
+        .flatMapLatest { ids -> coreRepo.observeEventRegistrationsByIds(ids) }
+        .asUiState(OperationType.GET, "event_registrations", currentUserId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Success(emptyList()))
+
+    // Synthesize live status notifications from the device's own submitted records + signed-in cloud notifications
+    val userNotifications: StateFlow<UiState<List<UserNotification>>> = combine(
+        myMembers,
+        myDonations,
+        myVolunteers,
+        myHelpRequests,
+        coreRepo.submissionStore.readLocalNotifIds
+    ) { memState, donState, volState, helpState, readIds ->
+        val derived = mutableListOf<UserNotification>()
+        ((memState as? UiState.Success)?.data ?: emptyList())
+            .filter { it.status != "PENDING" }
+            .forEach { m ->
+                val nid = "local_mem_${m.id}_${m.status}"
+                derived += UserNotification(
+                    id = nid,
+                    title = "Membership ${m.status}",
+                    titleBn = if (m.status == "APPROVED") "সদস্যপদ অনুমোদিত হয়েছে" else "সদস্যপদ আপডেট (${m.status})",
+                    message = "Membership ID ${m.membershipId}: ${m.status}. ${m.adminRemarks}".trim(),
+                    messageBn = "সদস্যপদ আইডি ${m.membershipId}: ${m.status}। ${m.adminRemarks}".trim(),
+                    category = "MEMBERSHIP",
+                    read = nid in readIds,
+                    createdAt = m.updatedAt ?: m.createdAt
+                )
+            }
+        ((donState as? UiState.Success)?.data ?: emptyList())
+            .filter { it.status != "PENDING" }
+            .forEach { d ->
+                val nid = "local_don_${d.id}_${d.status}"
+                derived += UserNotification(
+                    id = nid,
+                    title = "Donation ${d.status}",
+                    titleBn = if (d.status == "VERIFIED") "অনুদান যাচাইকৃত হয়েছে" else "অনুদান আপডেট (${d.status})",
+                    message = "Receipt ${d.receiptNumber} (₹${d.amount.toInt()}): ${d.status}. ${d.adminNote}".trim(),
+                    messageBn = "রসিদ ${d.receiptNumber} (₹${d.amount.toInt()}): ${d.status}। ${d.adminNote}".trim(),
+                    category = "DONATION",
+                    read = nid in readIds,
+                    createdAt = d.updatedAt ?: d.createdAt
+                )
+            }
+        ((volState as? UiState.Success)?.data ?: emptyList())
+            .filter { it.status != "PENDING" }
+            .forEach { v ->
+                val nid = "local_vol_${v.id}_${v.status}"
+                derived += UserNotification(
+                    id = nid,
+                    title = "Volunteer Application ${v.status}",
+                    titleBn = "স্বেচ্ছাসেবক আবেদন (${v.status})",
+                    message = "Volunteer ID ${v.volunteerIdCode}: ${v.status}. ${v.adminRemarks}".trim(),
+                    messageBn = "স্বেচ্ছাসেবক আইডি ${v.volunteerIdCode}: ${v.status}। ${v.adminRemarks}".trim(),
+                    category = "VOLUNTEER",
+                    read = nid in readIds,
+                    createdAt = v.updatedAt ?: v.createdAt
+                )
+            }
+        ((helpState as? UiState.Success)?.data ?: emptyList())
+            .filter { it.status != "SUBMITTED" || it.adminResponse.isNotBlank() }
+            .forEach { h ->
+                val nid = "local_help_${h.id}_${h.status}"
+                derived += UserNotification(
+                    id = nid,
+                    title = "Help Request (${h.status})",
+                    titleBn = "সহায়তা আবেদন আপডেট (${h.status})",
+                    message = "${h.subject}: ${h.adminResponse.ifBlank { h.status }}",
+                    messageBn = "${h.subject}: ${h.adminResponse.ifBlank { h.status }}",
+                    category = "HELP",
+                    read = nid in readIds,
+                    createdAt = h.updatedAt ?: h.createdAt
+                )
+            }
+        UiState.Success(derived.sortedByDescending { it.createdAt ?: Timestamp(0, 0) }) as UiState<List<UserNotification>>
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Success(emptyList()))
+
+    // --- ADMIN-ONLY STREAMS (GATED BY isAdmin SO NON-ADMINS NEVER FIRE ADMIN QUERIES) ---
+
+    val allMembers: StateFlow<List<Member>> = isAdmin.flatMapLatest { admin ->
+        if (!admin) flowOf(emptyList())
+        else memberFinanceRepo.observeAllMembers()
+            .asUiState(OperationType.LIST, "members", currentUserId)
+            .map { (it as? UiState.Success)?.data ?: emptyList() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val allDonations: StateFlow<List<Donation>> = isAdmin.flatMapLatest { admin ->
+        if (!admin) flowOf(emptyList())
+        else memberFinanceRepo.observeAllDonations()
+            .asUiState(OperationType.LIST, "donations", currentUserId)
+            .map { (it as? UiState.Success)?.data ?: emptyList() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val allBloodDonors: StateFlow<List<BloodDonor>> = isAdmin.flatMapLatest { admin ->
+        if (!admin) flowOf(emptyList())
+        else memberFinanceRepo.observeAllBloodDonors()
+            .asUiState(OperationType.LIST, "blood_donors", currentUserId)
+            .map { (it as? UiState.Success)?.data ?: emptyList() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val allBloodRequests: StateFlow<List<BloodRequest>> = isAdmin.flatMapLatest { admin ->
+        if (!admin) flowOf(emptyList())
+        else memberFinanceRepo.observeAllBloodRequests()
+            .asUiState(OperationType.LIST, "blood_requests", currentUserId)
+            .map { (it as? UiState.Success)?.data ?: emptyList() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val allVolunteers: StateFlow<List<Volunteer>> = isAdmin.flatMapLatest { admin ->
+        if (!admin) flowOf(emptyList())
+        else memberFinanceRepo.observeAllVolunteers()
+            .asUiState(OperationType.LIST, "volunteers", currentUserId)
+            .map { (it as? UiState.Success)?.data ?: emptyList() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val allHelpRequests: StateFlow<List<HelpRequest>> = isAdmin.flatMapLatest { admin ->
+        if (!admin) flowOf(emptyList())
+        else coreRepo.observeAllHelpRequests()
+            .asUiState(OperationType.LIST, "help_requests", currentUserId)
+            .map { (it as? UiState.Success)?.data ?: emptyList() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val allEventRegistrations: StateFlow<List<EventRegistration>> = isAdmin.flatMapLatest { admin ->
+        if (!admin) flowOf(emptyList())
+        else coreRepo.observeAllEventRegistrations()
+            .asUiState(OperationType.LIST, "event_registrations", currentUserId)
+            .map { (it as? UiState.Success)?.data ?: emptyList() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val adminsList: StateFlow<List<AdminRecord>> = isAdmin.flatMapLatest { admin ->
+        if (!admin) flowOf(emptyList())
+        else coreRepo.observeAdmins()
+            .asUiState(OperationType.LIST, "admins", currentUserId)
+            .map { (it as? UiState.Success)?.data ?: emptyList() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    fun syncLiveStatsToCloud(onDone: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            _busy.value = true
+            val approvedMembers = allMembers.value.count { it.status == "APPROVED" }.toLong()
+            val totalMembers = allMembers.value.size.toLong().coerceAtLeast(approvedMembers)
+            val totalDonors = allBloodDonors.value.size.toLong()
+            val totalVols = allVolunteers.value.count { it.status == "APPROVED" }.toLong()
+                .let { if (it == 0L) allVolunteers.value.size.toLong() else it }
+            val verifiedDonations = allDonations.value.filter { it.status == "VERIFIED" }
+            val donationsAmt = verifiedDonations.sumOf { it.amount }
+            val donationsCount = verifiedDonations.size.toLong()
+            val expensesList = (expenses.value as? UiState.Success)?.data ?: emptyList()
+            val expensesAmt = expensesList.sumOf { it.amount }
+            val result = coreRepo.syncNgoStats(
+                totalMembers = totalMembers,
+                totalBloodDonors = totalDonors,
+                totalVolunteers = totalVols,
+                totalDonationsAmount = donationsAmt,
+                totalDonationsCount = donationsCount,
+                totalExpensesAmount = expensesAmt
+            )
+            _busy.value = false
+            onDone(result)
+        }
+    }
+
+    fun markNotificationRead(notifId: String) {
+        viewModelScope.launch {
+            coreRepo.markNotificationRead(currentUserId, notifId)
+        }
+    }
+}

@@ -1,0 +1,563 @@
+package com.example.data.firebase
+
+import com.example.data.model.BloodDonor
+import com.example.data.model.BloodRequest
+import com.example.data.model.Donation
+import com.example.data.model.Expense
+import com.example.data.model.IdGenerators
+import com.example.data.model.Member
+import com.example.data.model.Volunteer
+import com.google.firebase.Firebase
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+
+class DuplicateMobileException(message: String) : Exception(message)
+
+class NgoMemberFinanceRepository(
+    private val db: FirebaseFirestore,
+    private val coreRepo: NgoCoreRepository,
+    private val auth: FirebaseAuth = Firebase.auth
+) {
+    private fun requireAdminUserId(): String =
+        auth.currentUser?.uid
+            ?: throw IllegalStateException("Admin must sign in with Google to perform this action.")
+
+    // --- MEMBERS (PUBLIC SUBMISSION WITH ATOMIC DUPLICATE MOBILE CHECK) ---
+
+    suspend fun registerMember(member: Member): Result<Member> {
+        var path = "members"
+        return try {
+            val actorId = coreRepo.resolveActorId()
+            val cleanMobile = IdGenerators.normalizeMobile(member.mobileNumber)
+            val cleanWhatsapp = IdGenerators.normalizeMobile(member.whatsappNumber)
+            val registryRef = db.collection("mobile_registry").document(cleanMobile)
+            if (registryRef.get().await().exists()) {
+                return Result.failure(DuplicateMobileException("DUPLICATE_MOBILE"))
+            }
+
+            val membershipId = IdGenerators.generateMembershipId()
+            val regDate = IdGenerators.todayIso()
+            val memberDocRef = db.collection("members").document()
+            path = memberDocRef.path
+
+            val memberPayload = mapOf(
+                "userId" to actorId,
+                "membershipId" to membershipId,
+                "fullName" to member.fullName.trim(),
+                "parentName" to member.parentName.trim(),
+                "dob" to member.dob.trim(),
+                "gender" to member.gender,
+                "mobileNumber" to cleanMobile,
+                "whatsappNumber" to cleanWhatsapp,
+                "email" to member.email.trim().ifEmpty { null },
+                "fullAddress" to member.fullAddress.trim(),
+                "village" to member.village.trim(),
+                "postOffice" to member.postOffice.trim(),
+                "policeStation" to member.policeStation.trim(),
+                "district" to member.district.trim(),
+                "state" to member.state.trim(),
+                "pinCode" to member.pinCode.trim(),
+                "photoMediaId" to member.photoMediaId.trim().ifEmpty { null },
+                "membershipCategory" to member.membershipCategory,
+                "registrationDate" to regDate,
+                "status" to "PENDING",
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ).filterValues { it != null }
+
+            val registryPayload = mapOf(
+                "userId" to actorId,
+                "membershipId" to membershipId,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+
+            val batch = db.batch()
+            batch.set(registryRef, registryPayload)
+            batch.set(memberDocRef, memberPayload)
+            batch.commit().await()
+
+            coreRepo.submissionStore.addMemberId(memberDocRef.id)
+
+            Result.success(
+                member.copy(
+                    id = memberDocRef.id,
+                    userId = actorId,
+                    membershipId = membershipId,
+                    mobileNumber = cleanMobile,
+                    whatsappNumber = cleanWhatsapp,
+                    registrationDate = regDate,
+                    status = "PENDING"
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeMembersByIds(ids: Set<String>): Flow<List<Member>> =
+        coreRepo.observeDocumentsByIds("members", ids, Member::class.java) { it.createdAt }
+
+    fun observeAllMembers(): Flow<List<Member>> =
+        db.collection("members")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(Member::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+            }
+
+    suspend fun updateMemberStatus(
+        member: Member,
+        status: String,
+        remarks: String
+    ): Result<Unit> {
+        val path = "members/${member.id}"
+        return try {
+            requireAdminUserId()
+            db.collection("members").document(member.id).update(
+                mapOf(
+                    "status" to status,
+                    "adminRemarks" to remarks.trim(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            coreRepo.sendUserNotification(
+                targetUserId = member.userId,
+                title = "Membership $status",
+                titleBn = if (status == "APPROVED") "সদস্যপদ অনুমোদিত হয়েছে" else "সদস্যপদ আপডেট ($status)",
+                message = "Membership ID ${member.membershipId} has been marked $status. ${remarks.trim()}".trim(),
+                messageBn = "সদস্যপদ আইডি ${member.membershipId} — স্ট্যাটাস: $status। ${remarks.trim()}".trim(),
+                category = "MEMBERSHIP"
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- DONATIONS & EXPENSE LEDGER ---
+
+    suspend fun submitDonation(
+        donorName: String,
+        mobileNumber: String,
+        amount: Double,
+        purpose: String,
+        paymentScreenshotMediaId: String,
+        upiReference: String
+    ): Result<Donation> {
+        var path = "donations"
+        return try {
+            val actorId = coreRepo.resolveActorId()
+            val cleanMobile = IdGenerators.normalizeMobile(mobileNumber)
+            val receiptNo = IdGenerators.generateReceiptNumber()
+            val docRef = db.collection("donations").document()
+            path = docRef.path
+            val payload = mapOf(
+                "userId" to actorId,
+                "receiptNumber" to receiptNo,
+                "donorName" to donorName.trim(),
+                "mobileNumber" to cleanMobile,
+                "amount" to amount,
+                "purpose" to purpose.trim(),
+                "paymentScreenshotMediaId" to paymentScreenshotMediaId.trim().ifEmpty { null },
+                "upiReference" to upiReference.trim().ifEmpty { null },
+                "status" to "PENDING",
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ).filterValues { it != null }
+            docRef.set(payload).await()
+            coreRepo.submissionStore.addDonationId(docRef.id)
+            Result.success(
+                Donation(
+                    id = docRef.id,
+                    userId = actorId,
+                    receiptNumber = receiptNo,
+                    donorName = donorName.trim(),
+                    mobileNumber = cleanMobile,
+                    amount = amount,
+                    purpose = purpose.trim(),
+                    paymentScreenshotMediaId = paymentScreenshotMediaId,
+                    upiReference = upiReference.trim(),
+                    status = "PENDING"
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeDonationsByIds(ids: Set<String>): Flow<List<Donation>> =
+        coreRepo.observeDocumentsByIds("donations", ids, Donation::class.java) { it.createdAt }
+
+    fun observeAllDonations(): Flow<List<Donation>> =
+        db.collection("donations")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(Donation::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+            }
+
+    suspend fun verifyDonation(
+        donation: Donation,
+        newStatus: String,
+        adminEmail: String,
+        adminNote: String
+    ): Result<Unit> {
+        val path = "donations/${donation.id}"
+        return try {
+            requireAdminUserId()
+            db.collection("donations").document(donation.id).update(
+                mapOf(
+                    "status" to newStatus,
+                    "verifiedBy" to adminEmail.trim(),
+                    "adminNote" to adminNote.trim(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            coreRepo.sendUserNotification(
+                targetUserId = donation.userId,
+                title = "Donation $newStatus",
+                titleBn = if (newStatus == "VERIFIED") "অনুদান যাচাইকৃত হয়েছে" else "অনুদান আপডেট ($newStatus)",
+                message = "Receipt ${donation.receiptNumber} (₹${donation.amount.toInt()}) marked $newStatus.",
+                messageBn = "রসিদ ${donation.receiptNumber} (₹${donation.amount.toInt()}) — স্ট্যাটাস: $newStatus।",
+                category = "DONATION"
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeExpenses(): Flow<List<Expense>> =
+        db.collection("expenses")
+            .whereEqualTo("visibility", "PUBLIC")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(Expense::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+            }
+
+    suspend fun addExpense(
+        title: String,
+        category: String,
+        amount: Double,
+        expenseDate: String,
+        notes: String
+    ): Result<Unit> {
+        var path = "expenses"
+        return try {
+            val uid = requireAdminUserId()
+            val docRef = db.collection("expenses").document()
+            path = docRef.path
+            val payload = mapOf(
+                "title" to title.trim(),
+                "category" to category.trim(),
+                "amount" to amount,
+                "expenseDate" to expenseDate.trim(),
+                "notes" to notes.trim().ifEmpty { null },
+                "visibility" to "PUBLIC",
+                "recordedByUid" to uid,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ).filterValues { it != null }
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteExpense(expenseId: String): Result<Unit> {
+        val path = "expenses/$expenseId"
+        return try {
+            requireAdminUserId()
+            db.collection("expenses").document(expenseId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- BLOOD DONORS & EMERGENCY BLOOD REQUESTS ---
+
+    suspend fun registerBloodDonor(donor: BloodDonor): Result<Unit> {
+        var path = "blood_donors"
+        return try {
+            val actorId = coreRepo.resolveActorId()
+            val cleanMobile = IdGenerators.normalizeMobile(donor.mobileNumber)
+            val docRef = db.collection("blood_donors").document()
+            path = docRef.path
+            val payload = mapOf(
+                "userId" to actorId,
+                "donorName" to donor.donorName.trim(),
+                "mobileNumber" to cleanMobile,
+                "bloodGroup" to donor.bloodGroup,
+                "district" to donor.district.trim(),
+                "block" to donor.block.trim(),
+                "village" to donor.village.trim(),
+                "lastDonationDate" to donor.lastDonationDate.trim().ifEmpty { null },
+                "available" to donor.available,
+                "consentToShare" to donor.consentToShare,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ).filterValues { it != null }
+            docRef.set(payload).await()
+            coreRepo.submissionStore.addBloodDonorId(docRef.id)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateBloodDonorAvailability(
+        donorId: String,
+        available: Boolean,
+        consentToShare: Boolean
+    ): Result<Unit> {
+        val path = "blood_donors/$donorId"
+        return try {
+            db.collection("blood_donors").document(donorId).update(
+                mapOf(
+                    "available" to available,
+                    "consentToShare" to consentToShare,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeConsentedBloodDonors(): Flow<List<BloodDonor>> =
+        db.collection("blood_donors")
+            .whereEqualTo("consentToShare", true)
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(BloodDonor::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+            }
+
+    fun observeBloodDonorsByIds(ids: Set<String>): Flow<List<BloodDonor>> =
+        coreRepo.observeDocumentsByIds("blood_donors", ids, BloodDonor::class.java) { it.createdAt }
+
+    fun observeAllBloodDonors(): Flow<List<BloodDonor>> =
+        db.collection("blood_donors")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(BloodDonor::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+            }
+
+    suspend fun deleteBloodDonor(donorId: String): Result<Unit> {
+        val path = "blood_donors/$donorId"
+        return try {
+            requireAdminUserId()
+            db.collection("blood_donors").document(donorId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitBloodRequest(request: BloodRequest): Result<Unit> {
+        var path = "blood_requests"
+        return try {
+            val actorId = coreRepo.resolveActorId()
+            val cleanContact = IdGenerators.normalizeMobile(request.contactNumber)
+            val docRef = db.collection("blood_requests").document()
+            path = docRef.path
+            val payload = mapOf(
+                "userId" to actorId,
+                "patientName" to request.patientName.trim(),
+                "hospitalName" to request.hospitalName.trim(),
+                "bloodGroup" to request.bloodGroup,
+                "unitsNeeded" to request.unitsNeeded.coerceIn(1L, 20L),
+                "hospitalLocation" to request.hospitalLocation.trim(),
+                "contactNumber" to cleanContact,
+                "emergencyDate" to request.emergencyDate.trim(),
+                "details" to request.details.trim().ifEmpty { null },
+                "status" to "PENDING",
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ).filterValues { it != null }
+            docRef.set(payload).await()
+            coreRepo.submissionStore.addBloodRequestId(docRef.id)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeVerifiedBloodRequests(): Flow<List<BloodRequest>> =
+        db.collection("blood_requests")
+            .whereEqualTo("status", "VERIFIED")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(BloodRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+            }
+
+    fun observeBloodRequestsByIds(ids: Set<String>): Flow<List<BloodRequest>> =
+        coreRepo.observeDocumentsByIds("blood_requests", ids, BloodRequest::class.java) { it.createdAt }
+
+    fun observeAllBloodRequests(): Flow<List<BloodRequest>> =
+        db.collection("blood_requests")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(BloodRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+            }
+
+    suspend fun updateBloodRequestStatus(request: BloodRequest, status: String): Result<Unit> {
+        val path = "blood_requests/${request.id}"
+        return try {
+            requireAdminUserId()
+            db.collection("blood_requests").document(request.id).update(
+                mapOf(
+                    "status" to status,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            coreRepo.sendUserNotification(
+                targetUserId = request.userId,
+                title = "Blood Request $status",
+                titleBn = "জরুরি রক্তের আবেদন ($status)",
+                message = "Blood request for ${request.patientName} (${request.bloodGroup}) is now $status.",
+                messageBn = "${request.patientName} (${request.bloodGroup}) এর রক্তের আবেদন এখন $status।",
+                category = "BLOOD_ALERT"
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- VOLUNTEERS ---
+
+    suspend fun registerVolunteer(volunteer: Volunteer): Result<Volunteer> {
+        var path = "volunteers"
+        return try {
+            val actorId = coreRepo.resolveActorId()
+            val cleanMobile = IdGenerators.normalizeMobile(volunteer.mobileNumber)
+            val volId = IdGenerators.generateVolunteerId()
+            val docRef = db.collection("volunteers").document()
+            path = docRef.path
+            val payload = mapOf(
+                "userId" to actorId,
+                "volunteerIdCode" to volId,
+                "fullName" to volunteer.fullName.trim(),
+                "photoMediaId" to volunteer.photoMediaId.trim().ifEmpty { null },
+                "mobileNumber" to cleanMobile,
+                "address" to volunteer.address.trim(),
+                "district" to volunteer.district.trim(),
+                "skills" to volunteer.skills.trim(),
+                "interestedActivities" to volunteer.interestedActivities.trim(),
+                "availability" to volunteer.availability.trim(),
+                "status" to "PENDING",
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ).filterValues { it != null }
+            docRef.set(payload).await()
+            coreRepo.submissionStore.addVolunteerId(docRef.id)
+            Result.success(
+                volunteer.copy(
+                    id = docRef.id,
+                    userId = actorId,
+                    volunteerIdCode = volId,
+                    mobileNumber = cleanMobile,
+                    status = "PENDING"
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeVolunteersByIds(ids: Set<String>): Flow<List<Volunteer>> =
+        coreRepo.observeDocumentsByIds("volunteers", ids, Volunteer::class.java) { it.createdAt }
+
+    fun observeAllVolunteers(): Flow<List<Volunteer>> =
+        db.collection("volunteers")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(Volunteer::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+            }
+
+    suspend fun updateVolunteerStatus(
+        volunteer: Volunteer,
+        status: String,
+        remarks: String
+    ): Result<Unit> {
+        val path = "volunteers/${volunteer.id}"
+        return try {
+            requireAdminUserId()
+            db.collection("volunteers").document(volunteer.id).update(
+                mapOf(
+                    "status" to status,
+                    "adminRemarks" to remarks.trim(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            coreRepo.sendUserNotification(
+                targetUserId = volunteer.userId,
+                title = "Volunteer Application $status",
+                titleBn = "স্বেচ্ছাসেবক আবেদন ($status)",
+                message = "Volunteer ID ${volunteer.volunteerIdCode} is now $status. ${remarks.trim()}".trim(),
+                messageBn = "স্বেচ্ছাসেবক আইডি ${volunteer.volunteerIdCode} — স্ট্যাটাস: $status। ${remarks.trim()}".trim(),
+                category = "VOLUNTEER"
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+}

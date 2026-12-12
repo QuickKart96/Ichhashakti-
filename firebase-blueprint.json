@@ -1,0 +1,373 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized NGO administrator record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the admin" },
+        "email": { "type": "string", "description": "Admin verified email" },
+        "name": { "type": "string", "description": "Admin display name" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "email", "name", "createdAt"]
+    },
+    "NgoConfig": {
+      "title": "NgoConfig",
+      "description": "Official NGO branding, UPI ID, donation QR code, contact info, and legal policies.",
+      "type": "object",
+      "properties": {
+        "ngoNameBn": { "type": "string" },
+        "ngoNameEn": { "type": "string" },
+        "welcomeMessageBn": { "type": "string" },
+        "welcomeMessageEn": { "type": "string" },
+        "aboutBn": { "type": "string" },
+        "aboutEn": { "type": "string" },
+        "missionBn": { "type": "string" },
+        "missionEn": { "type": "string" },
+        "visionBn": { "type": "string" },
+        "visionEn": { "type": "string" },
+        "emergencyPhone": { "type": "string" },
+        "whatsappNumber": { "type": "string" },
+        "supportEmail": { "type": "string" },
+        "officeAddress": { "type": "string" },
+        "facebookUrl": { "type": "string" },
+        "websiteUrl": { "type": "string" },
+        "upiId": { "type": "string" },
+        "donationQrDataUrl": { "type": "string" },
+        "logoDataUrl": { "type": "string" },
+        "privacyPolicyEn": { "type": "string" },
+        "privacyPolicyBn": { "type": "string" },
+        "termsEn": { "type": "string" },
+        "termsBn": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["ngoNameBn", "ngoNameEn", "updatedAt"]
+    },
+    "NgoStats": {
+      "title": "NgoStats",
+      "description": "Aggregate public NGO statistics without exposing personal member PII.",
+      "type": "object",
+      "properties": {
+        "totalMembers": { "type": "integer" },
+        "totalBloodDonors": { "type": "integer" },
+        "totalVolunteers": { "type": "integer" },
+        "totalDonationsAmount": { "type": "number" },
+        "totalDonationsCount": { "type": "integer" },
+        "totalExpensesAmount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["totalMembers", "totalBloodDonors", "totalVolunteers", "totalDonationsAmount", "totalDonationsCount", "totalExpensesAmount", "updatedAt"]
+    },
+    "MobileRegistry": {
+      "title": "MobileRegistry",
+      "description": "Uniqueness lock keyed by normalized mobile number to prevent duplicate member registrations.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "membershipId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "membershipId", "createdAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Registered NGO member record with private PII.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "membershipId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "parentName": { "type": "string" },
+        "dob": { "type": "string" },
+        "gender": { "type": "string", "enum": ["MALE", "FEMALE", "OTHER"] },
+        "mobileNumber": { "type": "string" },
+        "whatsappNumber": { "type": "string" },
+        "email": { "type": "string" },
+        "fullAddress": { "type": "string" },
+        "village": { "type": "string" },
+        "postOffice": { "type": "string" },
+        "policeStation": { "type": "string" },
+        "district": { "type": "string" },
+        "state": { "type": "string" },
+        "pinCode": { "type": "string" },
+        "photoMediaId": { "type": "string" },
+        "membershipCategory": { "type": "string", "enum": ["GENERAL", "LIFETIME", "YOUTH", "SENIOR", "PATRON"] },
+        "registrationDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "adminRemarks": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "membershipId", "fullName", "parentName", "dob", "gender", "mobileNumber", "whatsappNumber", "fullAddress", "village", "postOffice", "policeStation", "district", "state", "pinCode", "membershipCategory", "registrationDate", "status", "createdAt", "updatedAt"]
+    },
+    "Donation": {
+      "title": "Donation",
+      "description": "Donation submission awaiting or completing Admin verification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "receiptNumber": { "type": "string" },
+        "donorName": { "type": "string" },
+        "mobileNumber": { "type": "string" },
+        "amount": { "type": "number" },
+        "purpose": { "type": "string" },
+        "paymentScreenshotMediaId": { "type": "string" },
+        "upiReference": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED"] },
+        "verifiedBy": { "type": "string" },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "receiptNumber", "donorName", "mobileNumber", "amount", "purpose", "status", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "NGO expense ledger entry maintained by Admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "amount": { "type": "number" },
+        "expenseDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["PUBLIC"] },
+        "recordedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["title", "category", "amount", "expenseDate", "visibility", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "BloodDonor": {
+      "title": "BloodDonor",
+      "description": "Blood donor profile with explicit consent gate for contact sharing.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "donorName": { "type": "string" },
+        "mobileNumber": { "type": "string" },
+        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+        "district": { "type": "string" },
+        "block": { "type": "string" },
+        "village": { "type": "string" },
+        "lastDonationDate": { "type": "string" },
+        "available": { "type": "boolean" },
+        "consentToShare": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "donorName", "mobileNumber", "bloodGroup", "district", "block", "village", "available", "consentToShare", "createdAt", "updatedAt"]
+    },
+    "BloodRequest": {
+      "title": "BloodRequest",
+      "description": "Emergency blood request verified by Admin before public alert display.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "patientName": { "type": "string" },
+        "hospitalName": { "type": "string" },
+        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+        "unitsNeeded": { "type": "integer" },
+        "hospitalLocation": { "type": "string" },
+        "contactNumber": { "type": "string" },
+        "emergencyDate": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "VERIFIED", "FULFILLED", "REJECTED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "patientName", "hospitalName", "bloodGroup", "unitsNeeded", "hospitalLocation", "contactNumber", "emergencyDate", "status", "createdAt", "updatedAt"]
+    },
+    "Volunteer": {
+      "title": "Volunteer",
+      "description": "NGO volunteer application and approved profile.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "volunteerIdCode": { "type": "string" },
+        "fullName": { "type": "string" },
+        "photoMediaId": { "type": "string" },
+        "mobileNumber": { "type": "string" },
+        "address": { "type": "string" },
+        "district": { "type": "string" },
+        "skills": { "type": "string" },
+        "interestedActivities": { "type": "string" },
+        "availability": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "adminRemarks": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "volunteerIdCode", "fullName", "mobileNumber", "address", "district", "skills", "interestedActivities", "availability", "status", "createdAt", "updatedAt"]
+    },
+    "NgoEvent": {
+      "title": "NgoEvent",
+      "description": "NGO upcoming event or completed activity gallery item.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "category": { "type": "string", "enum": ["AWARENESS", "BLOOD_CAMP", "EDUCATION", "FOOD_DRIVE", "MEDICAL_CAMP", "ENVIRONMENT", "OTHER"] },
+        "description": { "type": "string" },
+        "descriptionBn": { "type": "string" },
+        "eventDate": { "type": "string" },
+        "location": { "type": "string" },
+        "status": { "type": "string", "enum": ["UPCOMING", "COMPLETED"] },
+        "visibility": { "type": "string", "enum": ["PUBLIC"] },
+        "photoMediaIds": { "type": "array" },
+        "videoUrl": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["title", "category", "description", "eventDate", "location", "status", "visibility", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "EventRegistration": {
+      "title": "EventRegistration",
+      "description": "User registration for an NGO event.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "eventTitle": { "type": "string" },
+        "userId": { "type": "string" },
+        "attendeeName": { "type": "string" },
+        "mobileNumber": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["eventId", "eventTitle", "userId", "attendeeName", "mobileNumber", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "NGO news, notice, or emergency broadcast.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "body": { "type": "string" },
+        "bodyBn": { "type": "string" },
+        "type": { "type": "string", "enum": ["NEWS", "NOTICE", "EVENT", "BLOOD_ALERT", "GENERAL"] },
+        "visibility": { "type": "string", "enum": ["PUBLIC"] },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["title", "body", "type", "visibility", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "HelpRequest": {
+      "title": "HelpRequest",
+      "description": "Emergency, education, medical, food, or general support ticket.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "mobileNumber": { "type": "string" },
+        "category": { "type": "string", "enum": ["EMERGENCY", "EDUCATION", "MEDICAL", "FOOD", "COMPLAINT"] },
+        "subject": { "type": "string" },
+        "description": { "type": "string" },
+        "district": { "type": "string" },
+        "status": { "type": "string", "enum": ["SUBMITTED", "IN_REVIEW", "RESOLVED", "CLOSED"] },
+        "adminResponse": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "requesterName", "mobileNumber", "category", "subject", "description", "district", "status", "createdAt", "updatedAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Per-user status update notification written by Admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "message": { "type": "string" },
+        "messageBn": { "type": "string" },
+        "category": { "type": "string", "enum": ["MEMBERSHIP", "DONATION", "HELP", "VOLUNTEER", "BLOOD_ALERT", "NOTICE"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["title", "message", "category", "read", "createdAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Compressed uploaded image stored securely with owner/admin or public event visibility.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "category": { "type": "string", "enum": ["MEMBER_PHOTO", "VOLUNTEER_PHOTO", "PAYMENT_SCREENSHOT", "EVENT_PHOTO"] },
+        "visibility": { "type": "string", "enum": ["PRIVATE", "PUBLIC"] },
+        "mimeType": { "type": "string" },
+        "dataBase64": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["ownerId", "category", "visibility", "mimeType", "dataBase64", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted NGO administrators."
+    },
+    "/ngo_config/{configId}": {
+      "schema": { "$ref": "#/entities/NgoConfig" },
+      "description": "Single configuration document (main) with official NGO logo, UPI, QR, and contacts."
+    },
+    "/ngo_stats/{statId}": {
+      "schema": { "$ref": "#/entities/NgoStats" },
+      "description": "Single summary document (summary) with non-PII aggregate counts."
+    },
+    "/mobile_registry/{mobileId}": {
+      "schema": { "$ref": "#/entities/MobileRegistry" },
+      "description": "Uniqueness index for member mobile numbers."
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Member registration records."
+    },
+    "/donations/{donationId}": {
+      "schema": { "$ref": "#/entities/Donation" },
+      "description": "Donation records awaiting or completing verification."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "NGO expense ledger."
+    },
+    "/blood_donors/{donorId}": {
+      "schema": { "$ref": "#/entities/BloodDonor" },
+      "description": "Registered blood donors with consent-gated search."
+    },
+    "/blood_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/BloodRequest" },
+      "description": "Emergency blood requests."
+    },
+    "/volunteers/{volunteerId}": {
+      "schema": { "$ref": "#/entities/Volunteer" },
+      "description": "Volunteer registrations."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/NgoEvent" },
+      "description": "NGO upcoming events and past activity gallery."
+    },
+    "/event_registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/EventRegistration" },
+      "description": "Participant registrations for NGO events."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "NGO news and announcements."
+    },
+    "/help_requests/{helpId}": {
+      "schema": { "$ref": "#/entities/HelpRequest" },
+      "description": "Community help, support, and complaint tickets."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "Per-user status notifications."
+    },
+    "/media_assets/{assetId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Compressed uploaded image documents."
+    }
+  }
+}

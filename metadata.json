@@ -1,0 +1,6 @@
+{
+  "name": "ইচ্ছাশক্তি (Ichchashakti)",
+  "description": "Bilingual Bengali and English NGO Management App for Ichchashakti with member registration, donations, blood bank, volunteers, events, help desk, admin panel, and Excel exports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
