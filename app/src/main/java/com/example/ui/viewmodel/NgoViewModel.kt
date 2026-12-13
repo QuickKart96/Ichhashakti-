@@ -14,6 +14,7 @@ import com.example.data.model.Donation
 import com.example.data.model.EventRegistration
 import com.example.data.model.Expense
 import com.example.data.model.HelpRequest
+import com.example.data.model.IdGenerators
 import com.example.data.model.Member
 import com.example.data.model.NgoConfig
 import com.example.data.model.NgoConstants
@@ -34,6 +35,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+data class CardReceiptLookupResult(
+    val member: Member? = null,
+    val donations: List<Donation> = emptyList(),
+    val cloudError: String? = null
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NgoViewModel(
@@ -296,5 +303,57 @@ class NgoViewModel(
         viewModelScope.launch {
             coreRepo.markNotificationRead(currentUserId, notifId)
         }
+    }
+
+    /**
+     * Looks up a user's Membership record and Donation receipts using ONLY their
+     * Mobile Number + Registered Name (checks local device records, Admin records if signed in,
+     * and privacy-preserving Firestore lookup collections).
+     */
+    suspend fun lookupByMobileAndName(
+        mobileNumber: String,
+        fullName: String
+    ): CardReceiptLookupResult {
+        val cleanMobile = IdGenerators.normalizeMobile(mobileNumber)
+        val cleanName = IdGenerators.normalizeNameForLookup(fullName)
+
+        // 1. Check local device & admin in-memory pools first (works immediately even for older records)
+        val localMembers = ((myMembers.value as? UiState.Success)?.data.orEmpty() + allMembers.value)
+            .distinctBy { it.id }
+        val localMember = localMembers.firstOrNull {
+            IdGenerators.normalizeMobile(it.mobileNumber) == cleanMobile &&
+                IdGenerators.normalizeNameForLookup(it.fullName) == cleanName
+        }
+
+        val localDonations = ((myDonations.value as? UiState.Success)?.data.orEmpty() + allDonations.value)
+            .distinctBy { it.id }
+            .filter {
+                IdGenerators.normalizeMobile(it.mobileNumber) == cleanMobile &&
+                    IdGenerators.normalizeNameForLookup(it.donorName) == cleanName
+            }
+
+        // 2. Query Firestore privacy-preserving lookup collections for cross-device retrieval
+        var cloudError: String? = null
+        val cloudMemberRes = memberFinanceRepo.findMemberByMobileAndName(cleanMobile, fullName)
+        val cloudMember = cloudMemberRes.getOrElse { ex ->
+            cloudError = ex.localizedMessage
+            null
+        }
+        val cloudDonationsRes = memberFinanceRepo.findDonationsByMobileAndName(cleanMobile, fullName)
+        val cloudDonations = cloudDonationsRes.getOrElse { ex ->
+            if (cloudError == null) cloudError = ex.localizedMessage
+            emptyList()
+        }
+
+        val resolvedMember = cloudMember ?: localMember
+        val resolvedDonations = (cloudDonations + localDonations)
+            .distinctBy { it.id }
+            .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+
+        return CardReceiptLookupResult(
+            member = resolvedMember,
+            donations = resolvedDonations,
+            cloudError = if (resolvedMember == null && resolvedDonations.isEmpty()) cloudError else null
+        )
     }
 }

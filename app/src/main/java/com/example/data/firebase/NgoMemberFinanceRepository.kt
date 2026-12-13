@@ -85,6 +85,18 @@ class NgoMemberFinanceRepository(
             batch.set(memberDocRef, memberPayload)
             batch.commit().await()
 
+            // Write privacy-preserving mobile + name lookup record (isolated so registration still succeeds if rules are not yet published)
+            runCatching {
+                val lookupKey = IdGenerators.computeLookupKey(cleanMobile, member.fullName)
+                db.collection("member_lookup").document(lookupKey).set(
+                    mapOf(
+                        "memberDocId" to memberDocRef.id,
+                        "membershipId" to membershipId,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+
             coreRepo.submissionStore.addMemberId(memberDocRef.id)
 
             Result.success(
@@ -108,6 +120,32 @@ class NgoMemberFinanceRepository(
 
     fun observeMembersByIds(ids: Set<String>): Flow<List<Member>> =
         coreRepo.observeDocumentsByIds("members", ids, Member::class.java) { it.createdAt }
+
+    suspend fun findMemberByMobileAndName(mobileNumber: String, fullName: String): Result<Member?> {
+        val lookupKey = IdGenerators.computeLookupKey(mobileNumber, fullName)
+        val path = "member_lookup/$lookupKey"
+        return try {
+            val lookupSnap = db.collection("member_lookup").document(lookupKey).get().await()
+            if (!lookupSnap.exists()) return Result.success(null)
+            val memberDocId = lookupSnap.getString("memberDocId").orEmpty()
+            if (memberDocId.isBlank()) return Result.success(null)
+            val memberSnap = db.collection("members").document(memberDocId).get().await()
+            val member = if (memberSnap.exists()) {
+                memberSnap.toObject(Member::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            } else {
+                null
+            }
+            if (member != null) {
+                coreRepo.submissionStore.addMemberId(member.id)
+            }
+            Result.success(member)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
 
     fun observeAllMembers(): Flow<List<Member>> =
         db.collection("members")
@@ -180,6 +218,29 @@ class NgoMemberFinanceRepository(
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
             docRef.set(payload).await()
+
+            // Record privacy-preserving mobile + name donation lookup entry
+            runCatching {
+                val lookupKey = IdGenerators.computeLookupKey(cleanMobile, donorName)
+                val lookupRef = db.collection("donation_lookup").document(lookupKey)
+                val existingSnap = lookupRef.get().await()
+                if (existingSnap.exists()) {
+                    lookupRef.update(
+                        mapOf(
+                            "donationIds" to FieldValue.arrayUnion(docRef.id),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                } else {
+                    lookupRef.set(
+                        mapOf(
+                            "donationIds" to listOf(docRef.id),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+
             coreRepo.submissionStore.addDonationId(docRef.id)
             Result.success(
                 Donation(
@@ -205,6 +266,37 @@ class NgoMemberFinanceRepository(
 
     fun observeDonationsByIds(ids: Set<String>): Flow<List<Donation>> =
         coreRepo.observeDocumentsByIds("donations", ids, Donation::class.java) { it.createdAt }
+
+    suspend fun findDonationsByMobileAndName(mobileNumber: String, donorName: String): Result<List<Donation>> {
+        val lookupKey = IdGenerators.computeLookupKey(mobileNumber, donorName)
+        val path = "donation_lookup/$lookupKey"
+        return try {
+            val lookupSnap = db.collection("donation_lookup").document(lookupKey).get().await()
+            if (!lookupSnap.exists()) return Result.success(emptyList())
+            val rawIds = (lookupSnap.get("donationIds") as? List<*>)
+                ?.mapNotNull { it as? String }
+                ?.filter { it.isNotBlank() }
+                .orEmpty()
+            if (rawIds.isEmpty()) return Result.success(emptyList())
+            val found = mutableListOf<Donation>()
+            for (docId in rawIds.takeLast(20)) {
+                val snap = db.collection("donations").document(docId).get().await()
+                if (snap.exists()) {
+                    snap.toObject(Donation::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        ?.let { donation ->
+                            found += donation
+                            coreRepo.submissionStore.addDonationId(donation.id)
+                        }
+                }
+            }
+            Result.success(found.sortedByDescending { it.createdAt ?: Timestamp(0, 0) })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
 
     fun observeAllDonations(): Flow<List<Donation>> =
         db.collection("donations")

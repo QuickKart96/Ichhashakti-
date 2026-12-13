@@ -1,0 +1,707 @@
+package com.example.ui.screens
+
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VolunteerActivism
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.Donation
+import com.example.data.model.IdGenerators
+import com.example.data.model.Member
+import com.example.data.model.NgoConfig
+import com.example.i18n.LocalAppLanguage
+import com.example.i18n.memberCategoryLabel
+import com.example.i18n.t
+import com.example.i18n.tr
+import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.GradientBannerCard
+import com.example.ui.components.RemoteMediaImage
+import com.example.ui.components.StatusBadge
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.MetricSansFont
+import com.example.ui.theme.SaffronSecondary
+import com.example.ui.viewmodel.CardReceiptLookupResult
+import com.example.ui.viewmodel.NgoViewModel
+import com.example.util.CardAndReceiptGenerator
+import com.example.util.FormValidators
+import com.example.util.ImageUtils
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CardReceiptLookupScreen(
+    viewModel: NgoViewModel,
+    onBack: () -> Unit
+) {
+    val lang = LocalAppLanguage.current
+    val scope = rememberCoroutineScope()
+    val config by viewModel.ngoConfig.collectAsStateWithLifecycle()
+
+    var mobileInput by remember { mutableStateOf("") }
+    var nameInput by remember { mutableStateOf("") }
+    var isSearching by remember { mutableStateOf(false) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+    var hasSearched by remember { mutableStateOf(false) }
+    var lookupResult by remember { mutableStateOf<CardReceiptLookupResult?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = t("আইডি কার্ড ও রসিদ ডাউনলোড", "Download ID Card & Receipt"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${config.ngoNameBn} • ${t("রেজি. নং", "Reg. No")}: ${config.registrationNumber}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("lookup_back_button")) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = t("ফিরুন", "Back")
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = EmeraldPrimary,
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White
+                )
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                GradientBannerCard(
+                    title = t("মোবাইল নম্বর ও নাম দিয়ে ডাউনলোড", "Auto-Fetch by Mobile & Name"),
+                    subtitle = t(
+                        "নিবন্ধনের সময় দেওয়া মোবাইল নম্বর ও পূর্ণ নাম লিখুন — আপনার বাকি সমস্ত তথ্য স্বয়ংক্রিয়ভাবে চলে আসবে এবং আইডি কার্ড ও রসিদ ডাউনলোড করতে পারবেন।",
+                        "Enter only the mobile number and full name used during registration — all your remaining details will load automatically to download your ID Card and Receipt."
+                    )
+                )
+            }
+
+            item {
+                MobileNameLookupFormCard(
+                    mobile = mobileInput,
+                    onMobileChange = { mobileInput = it; validationError = null },
+                    fullName = nameInput,
+                    onFullNameChange = { nameInput = it; validationError = null },
+                    isSearching = isSearching,
+                    errorText = validationError,
+                    onSearchClick = {
+                        if (!FormValidators.validateMobile(mobileInput)) {
+                            validationError = tr(lang, "অনুগ্রহ করে ১০ সংখ্যার সঠিক মোবাইল নম্বর লিখুন।", "Please enter a valid 10-digit mobile number.")
+                            return@MobileNameLookupFormCard
+                        }
+                        if (nameInput.trim().length < 2) {
+                            validationError = tr(lang, "অনুগ্রহ করে নিবন্ধিত পূর্ণ নাম লিখুন।", "Please enter the registered full name.")
+                            return@MobileNameLookupFormCard
+                        }
+                        scope.launch {
+                            isSearching = true
+                            validationError = null
+                            val res = viewModel.lookupByMobileAndName(mobileInput, nameInput)
+                            lookupResult = res
+                            hasSearched = true
+                            isSearching = false
+                        }
+                    }
+                )
+            }
+
+            val result = lookupResult
+            if (hasSearched && result != null) {
+                if (result.member == null && result.donations.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            icon = Icons.Filled.Search,
+                            title = t("কোনো রেকর্ড পাওয়া যায়নি", "No Matching Record Found"),
+                            subtitle = t(
+                                "রেজিস্ট্রেশন বা অনুদানের সময় যে ১০ সংখ্যার মোবাইল নম্বর এবং ঠিক যে বানানে নাম দিয়েছিলেন সেটি মিলিয়ে আবার চেষ্টা করুন।",
+                                "Please check that the 10-digit mobile number and exact spelling of the name match your registration or donation submission."
+                            )
+                        )
+                    }
+                } else {
+                    result.member?.let { member ->
+                        item {
+                            Text(
+                                text = t("আপনার সদস্যপদ আইডি কার্ড ও নিবন্ধন রসিদ", "Your Membership ID Card & Registration Receipt"),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        item {
+                            MemberDownloadPreviewCard(
+                                member = member,
+                                config = config,
+                                viewModel = viewModel
+                            )
+                        }
+                    }
+
+                    if (result.donations.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = t("আপনার অনুদান রসিদসমূহ (${result.donations.size})", "Your Donation Receipts (${result.donations.size})"),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SaffronSecondary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        items(result.donations, key = { it.id }) { donation ->
+                            DonationDownloadCard(
+                                donation = donation,
+                                config = config
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MobileNameLookupFormCard(
+    mobile: String,
+    onMobileChange: (String) -> Unit,
+    fullName: String,
+    onFullNameChange: (String) -> Unit,
+    isSearching: Boolean,
+    errorText: String?,
+    onSearchClick: () -> Unit,
+    titleBn: String = "মোবাইল নম্বর ও নাম দিয়ে খুঁজুন",
+    titleEn: String = "Find by Mobile Number & Name"
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = t(titleBn, titleEn),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+            OutlinedTextField(
+                value = mobile,
+                onValueChange = onMobileChange,
+                label = { Text(t("মোবাইল নম্বর *", "Mobile Number *")) },
+                placeholder = { Text("9876543210") },
+                leadingIcon = { Icon(Icons.Filled.PhoneAndroid, null, tint = EmeraldPrimary) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("lookup_mobile_input")
+            )
+            OutlinedTextField(
+                value = fullName,
+                onValueChange = onFullNameChange,
+                label = { Text(t("নিবন্ধিত পূর্ণ নাম *", "Registered Full Name *")) },
+                leadingIcon = { Icon(Icons.Filled.Person, null, tint = EmeraldPrimary) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("lookup_name_input")
+            )
+            if (!errorText.isNullOrBlank()) {
+                Text(
+                    text = errorText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            Button(
+                onClick = onSearchClick,
+                enabled = !isSearching,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("lookup_search_button"),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = EmeraldPrimary,
+                    contentColor = Color.White
+                )
+            ) {
+                if (isSearching) {
+                    CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Filled.Search, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(t("তথ্য খুঁজুন ও ডাউনলোড করুন", "Find & Load Details"))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MemberDownloadPreviewCard(
+    member: Member,
+    config: NgoConfig,
+    viewModel: NgoViewModel
+) {
+    val context = LocalContext.current
+    val lang = LocalAppLanguage.current
+    val scope = rememberCoroutineScope()
+    var isBusy by remember { mutableStateOf(false) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.4f)),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = member.membershipId,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${config.ngoNameBn} • ${t("রেজি. নং", "Reg. No")}: ${config.registrationNumber}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SaffronSecondary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                StatusBadge(member.status)
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RemoteMediaImage(
+                    mediaId = member.photoMediaId,
+                    coreRepo = viewModel.coreRepo,
+                    contentDescription = member.fullName,
+                    modifier = Modifier
+                        .size(76.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = member.fullName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (member.parentName.isNotBlank()) {
+                        Text(
+                            text = "${t("পিতা/মাতা", "Guardian")}: ${member.parentName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = "${memberCategoryLabel(member.membershipCategory, lang)} • ${t("জন্ম", "DOB")}: ${member.dob}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SaffronSecondary
+                    )
+                    Text(
+                        text = "${member.village}, ${member.district}, ${member.state} - ${member.pinCode}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${t("মোবাইল", "Mobile")}: ${member.mobileNumber} • ${t("তারিখ", "Date")}: ${member.registrationDate}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (member.adminRemarks.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "${t("অ্যাডমিন মন্তব্য", "Admin Note")}: ${member.adminRemarks}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+            Spacer(Modifier.height(12.dp))
+
+            // 1. Download & Share Membership ID Card
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            isBusy = true
+                            val dataUrl = viewModel.coreRepo.getMediaDataUrl(member.photoMediaId).getOrNull()
+                            val photoBmp = ImageUtils.decodeBase64OrDataUrl(dataUrl)
+                            val cardFile = CardAndReceiptGenerator.generateMembershipCardFile(
+                                context = context,
+                                member = member,
+                                config = config,
+                                memberPhotoBitmap = photoBmp
+                            )
+                            val saved = CardAndReceiptGenerator.saveImageToGallery(
+                                context,
+                                cardFile,
+                                "Ichchashakti_ID_${member.membershipId}"
+                            )
+                            isBusy = false
+                            saved.onSuccess {
+                                Toast.makeText(
+                                    context,
+                                    tr(lang, "আইডি কার্ড গ্যালারিতে ডাউনলোড হয়েছে!", "ID Card saved to Gallery (Pictures/Ichchashakti)!"),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }.onFailure {
+                                CardAndReceiptGenerator.shareImageFile(
+                                    context,
+                                    cardFile,
+                                    tr(lang, "সদস্যপদ আইডি কার্ড", "Membership ID Card")
+                                )
+                            }
+                        }
+                    },
+                    enabled = !isBusy,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("download_member_card_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White)
+                ) {
+                    Icon(Icons.Filled.Badge, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(t("আইডি কার্ড ডাউনলোড", "Download ID Card"), maxLines = 1)
+                }
+
+                FilledTonalIconButton(
+                    onClick = {
+                        scope.launch {
+                            isBusy = true
+                            val dataUrl = viewModel.coreRepo.getMediaDataUrl(member.photoMediaId).getOrNull()
+                            val photoBmp = ImageUtils.decodeBase64OrDataUrl(dataUrl)
+                            val cardFile = CardAndReceiptGenerator.generateMembershipCardFile(
+                                context = context,
+                                member = member,
+                                config = config,
+                                memberPhotoBitmap = photoBmp
+                            )
+                            isBusy = false
+                            CardAndReceiptGenerator.shareImageFile(
+                                context,
+                                cardFile,
+                                tr(lang, "সদস্যপদ আইডি কার্ড শেয়ার", "Share Membership ID Card")
+                            )
+                        }
+                    },
+                    enabled = !isBusy,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = t("কার্ড শেয়ার", "Share ID Card"))
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // 2. Download & Share Official Registration Receipt
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            isBusy = true
+                            val receiptFile = CardAndReceiptGenerator.generateMemberRegistrationReceiptFile(
+                                context = context,
+                                member = member,
+                                config = config
+                            )
+                            val saved = CardAndReceiptGenerator.saveImageToGallery(
+                                context,
+                                receiptFile,
+                                "Ichchashakti_Reg_Receipt_${member.membershipId}"
+                            )
+                            isBusy = false
+                            saved.onSuccess {
+                                Toast.makeText(
+                                    context,
+                                    tr(lang, "নিবন্ধন রসিদ গ্যালারিতে ডাউনলোড হয়েছে!", "Registration Receipt saved to Gallery!"),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }.onFailure {
+                                CardAndReceiptGenerator.shareImageFile(
+                                    context,
+                                    receiptFile,
+                                    tr(lang, "সদস্য নিবন্ধন রসিদ", "Membership Registration Receipt")
+                                )
+                            }
+                        }
+                    },
+                    enabled = !isBusy,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("download_member_receipt_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary, contentColor = Color.White)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ReceiptLong, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(t("নিবন্ধন রসিদ ডাউনলোড", "Download Reg. Receipt"), maxLines = 1)
+                }
+
+                FilledTonalIconButton(
+                    onClick = {
+                        val receiptFile = CardAndReceiptGenerator.generateMemberRegistrationReceiptFile(
+                            context = context,
+                            member = member,
+                            config = config
+                        )
+                        CardAndReceiptGenerator.shareImageFile(
+                            context,
+                            receiptFile,
+                            tr(lang, "সদস্য নিবন্ধন রসিদ শেয়ার", "Share Registration Receipt")
+                        )
+                    },
+                    enabled = !isBusy,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = t("রসিদ শেয়ার", "Share Receipt"))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DonationDownloadCard(
+    donation: Donation,
+    config: NgoConfig
+) {
+    val context = LocalContext.current
+    val lang = LocalAppLanguage.current
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = donation.receiptNumber,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = EmeraldPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${config.ngoNameBn} • ${t("রেজি. নং", "Reg. No")}: ${config.registrationNumber}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                StatusBadge(donation.status)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "₹ ${String.format(Locale.US, "%.2f", donation.amount)}",
+                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MetricSansFont),
+                color = SaffronSecondary,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "${donation.donorName} • ${donation.purpose}",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                text = IdGenerators.formatTimestamp(donation.createdAt),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (donation.adminNote.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "${t("মন্তব্য", "Note")}: ${donation.adminNote}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = {
+                        val receiptFile = CardAndReceiptGenerator.generateDonationReceiptFile(
+                            context = context,
+                            donation = donation,
+                            config = config
+                        )
+                        val saved = CardAndReceiptGenerator.saveImageToGallery(
+                            context,
+                            receiptFile,
+                            "Ichchashakti_Donation_${donation.receiptNumber}"
+                        )
+                        saved.onSuccess {
+                            Toast.makeText(
+                                context,
+                                tr(lang, "অনুদান রসিদ গ্যালারিতে ডাউনলোড হয়েছে!", "Donation Receipt saved to Gallery!"),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }.onFailure {
+                            CardAndReceiptGenerator.shareImageFile(
+                                context,
+                                receiptFile,
+                                tr(lang, "অনুদানের রসিদ", "Donation Receipt")
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("download_receipt_button"),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White)
+                ) {
+                    Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (donation.status == "VERIFIED")
+                            t("যাচাইকৃত রসিদ ডাউনলোড", "Download Verified Receipt")
+                        else
+                            t("রসিদ ডাউনলোড করুন", "Download Receipt"),
+                        maxLines = 1
+                    )
+                }
+                FilledTonalIconButton(
+                    onClick = {
+                        val receiptFile = CardAndReceiptGenerator.generateDonationReceiptFile(
+                            context = context,
+                            donation = donation,
+                            config = config
+                        )
+                        CardAndReceiptGenerator.shareImageFile(
+                            context,
+                            receiptFile,
+                            tr(lang, "অনুদানের রসিদ শেয়ার", "Share Donation Receipt")
+                        )
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = t("রসিদ শেয়ার", "Share Receipt"))
+                }
+            }
+        }
+    }
+}

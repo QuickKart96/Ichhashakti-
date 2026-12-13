@@ -29,6 +29,11 @@ service cloud.firestore {
       return isValidId(id) && id.size() >= 20;
     }
 
+    // Deterministic 64-char SHA-256 hex key derived from normalized mobile + name
+    function isLookupHash(id) {
+      return id is string && id.matches('^[a-f0-9]{64}$');
+    }
+
     function isValidTimestamp(ts) {
       return ts is timestamp && ts <= request.time;
     }
@@ -96,6 +101,20 @@ service cloud.firestore {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.membershipId is string && data.membershipId.size() >= 4 && data.membershipId.size() <= 40 &&
              isValidTimestamp(data.createdAt);
+    }
+
+    function isValidMemberLookup(data) {
+      return isUnguessableId(data.memberDocId) &&
+             data.membershipId is string && data.membershipId.size() >= 4 && data.membershipId.size() <= 40 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidDonationLookup(data) {
+      return data.donationIds is list &&
+             data.donationIds.size() >= 1 &&
+             data.donationIds.size() <= 50 &&
+             isUnguessableId(data.donationIds[0]) &&
+             isValidTimestamp(data.updatedAt);
     }
 
     function isValidMember(data) {
@@ -323,6 +342,32 @@ service cloud.firestore {
                        isValidMobileRegistry(incoming());
       allow update: if false;
       allow delete: if isAdmin() && mobileId.matches('^[0-9]{10,15}$');
+    }
+
+    match /member_lookup/{lookupKey} {
+      allow get: if isAdmin() || isLookupHash(lookupKey);
+      allow list: if false;
+      allow create: if isLookupHash(lookupKey) &&
+                       incoming().keys().hasAll(['memberDocId', 'membershipId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['memberDocId', 'membershipId', 'createdAt']) &&
+                       isValidMemberLookup(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isLookupHash(lookupKey);
+    }
+
+    match /donation_lookup/{lookupKey} {
+      allow get: if isAdmin() || isLookupHash(lookupKey);
+      allow list: if false;
+      allow create: if isLookupHash(lookupKey) &&
+                       incoming().keys().hasAll(['donationIds', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['donationIds', 'updatedAt']) &&
+                       isValidDonationLookup(incoming());
+      allow update: if isLookupHash(lookupKey) &&
+                       incoming().keys().hasOnly(['donationIds', 'updatedAt']) &&
+                       isValidDonationLookup(incoming()) &&
+                       incoming().donationIds.size() >= existing().donationIds.size() &&
+                       incoming().donationIds.hasAll(existing().donationIds);
+      allow delete: if isAdmin() && isLookupHash(lookupKey);
     }
 
     match /members/{memberId} {

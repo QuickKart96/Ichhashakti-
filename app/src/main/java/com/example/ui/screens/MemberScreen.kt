@@ -116,6 +116,14 @@ fun MemberScreen(viewModel: NgoViewModel) {
     var formFeedback by remember { mutableStateOf<String?>(null) }
     var isErrorFeedback by remember { mutableStateOf(false) }
 
+    // Mobile + Name Lookup state in My Card tab
+    var lookupMobile by remember { mutableStateOf("") }
+    var lookupName by remember { mutableStateOf("") }
+    var lookupBusy by remember { mutableStateOf(false) }
+    var lookupError by remember { mutableStateOf<String?>(null) }
+    var lookupFoundMember by remember { mutableStateOf<Member?>(null) }
+    var lookupNotFound by remember { mutableStateOf(false) }
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -150,7 +158,7 @@ fun MemberScreen(viewModel: NgoViewModel) {
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("${t("আমার কার্ড", "My Card")} (${myMembers.size})") },
+                text = { Text("${t("কার্ড ও রসিদ", "Card & Receipt")} (${myMembers.size})") },
                 modifier = Modifier.testTag("member_tab_cards")
             )
         }
@@ -455,128 +463,94 @@ fun MemberScreen(viewModel: NgoViewModel) {
                 }
             }
         } else {
+            val displayMembers = remember(myMembers, lookupFoundMember) {
+                val list = mutableListOf<Member>()
+                lookupFoundMember?.let { list += it }
+                myMembers.forEach { m -> if (list.none { it.id == m.id }) list += m }
+                list
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                if (myMembers.isEmpty()) {
+                item {
+                    MobileNameLookupFormCard(
+                        mobile = lookupMobile,
+                        onMobileChange = { lookupMobile = it; lookupError = null; lookupNotFound = false },
+                        fullName = lookupName,
+                        onFullNameChange = { lookupName = it; lookupError = null; lookupNotFound = false },
+                        isSearching = lookupBusy,
+                        errorText = lookupError,
+                        titleBn = "মোবাইল নম্বর ও নাম দিয়ে আইডি কার্ড ও রসিদ খুঁজুন",
+                        titleEn = "Find ID Card & Receipt by Mobile & Name",
+                        onSearchClick = {
+                            if (!FormValidators.validateMobile(lookupMobile)) {
+                                lookupError = tr(lang, "অনুগ্রহ করে ১০ সংখ্যার সঠিক মোবাইল নম্বর লিখুন।", "Please enter a valid 10-digit mobile number.")
+                                return@MobileNameLookupFormCard
+                            }
+                            if (lookupName.trim().length < 2) {
+                                lookupError = tr(lang, "অনুগ্রহ করে নিবন্ধিত পূর্ণ নাম লিখুন।", "Please enter the registered full name.")
+                                return@MobileNameLookupFormCard
+                            }
+                            scope.launch {
+                                lookupBusy = true
+                                lookupError = null
+                                lookupNotFound = false
+                                val res = viewModel.lookupByMobileAndName(lookupMobile, lookupName)
+                                lookupFoundMember = res.member
+                                lookupNotFound = res.member == null
+                                lookupBusy = false
+                                if (res.member != null) {
+                                    Toast.makeText(
+                                        context,
+                                        tr(lang, "সদস্যের তথ্য পাওয়া গেছে! এখন কার্ড ও রসিদ ডাউনলোড করুন।", "Member found! You can now download your ID Card & Receipt."),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
+                    )
+                }
+
+                if (lookupNotFound) {
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = t(
+                                    "এই মোবাইল নম্বর ও নামে কোনো নিবন্ধিত সদস্য পাওয়া যায়নি। নিবন্ধনের সময়ের সঠিক মোবাইল নম্বর ও নাম মিলিয়ে চেষ্টা করুন।",
+                                    "No registered member found for this mobile number and name. Please verify the exact details used during registration."
+                                ),
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(14.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (displayMembers.isEmpty()) {
                     item {
                         EmptyStateCard(
                             icon = Icons.Filled.Badge,
-                            title = t("কোনো সদস্যপদ আবেদন নেই", "No membership applications yet"),
+                            title = t("কোনো সদস্যপদ কার্ড লোড হয়নি", "No membership cards loaded yet"),
                             subtitle = t(
-                                "নতুন সদস্য হিসেবে নিবন্ধন করলে আপনার ডিজিটাল কার্ড এখানে পাবেন।",
-                                "Submit the registration form to generate your unique Membership ID and card."
+                                "নতুন নিবন্ধন করুন অথবা উপরে মোবাইল নম্বর ও নাম দিয়ে আপনার আইডি কার্ড ও রসিদ ডাউনলোড করুন।",
+                                "Register as a new member or enter your Mobile Number & Name above to download your ID Card & Registration Receipt."
                             )
                         )
                     }
                 } else {
-                    items(myMembers, key = { it.id }) { member ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f)),
-                            shape = RoundedCornerShape(18.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = member.membershipId,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        if (config.registrationNumber.isNotBlank()) {
-                                            Text(
-                                                text = "${config.ngoNameBn} • ${t("রেজি. নং", "Reg. No")}: ${config.registrationNumber}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    StatusBadge(member.status)
-                                }
-                                Spacer(Modifier.height(10.dp))
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    RemoteMediaImage(
-                                        mediaId = member.photoMediaId,
-                                        coreRepo = viewModel.coreRepo,
-                                        contentDescription = member.fullName,
-                                        modifier = Modifier
-                                            .size(72.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = member.fullName,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = memberCategoryLabel(member.membershipCategory, lang),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = SaffronSecondary
-                                        )
-                                        Text(
-                                            text = "${member.village}, ${member.district} • ${member.mobileNumber}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = "${t("তারিখ", "Date")}: ${member.registrationDate}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                if (member.adminRemarks.isNotBlank()) {
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        text = "${t("অ্যাডমিন মন্তব্য", "Admin Note")}: ${member.adminRemarks}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                Spacer(Modifier.height(14.dp))
-                                Button(
-                                    onClick = {
-                                        scope.launch {
-                                            val dataUrl = viewModel.coreRepo.getMediaDataUrl(member.photoMediaId).getOrNull()
-                                            val photoBmp = ImageUtils.decodeBase64OrDataUrl(dataUrl)
-                                            val cardFile = CardAndReceiptGenerator.generateMembershipCardFile(
-                                                context = context,
-                                                member = member,
-                                                config = config,
-                                                memberPhotoBitmap = photoBmp
-                                            )
-                                            CardAndReceiptGenerator.shareImageFile(
-                                                context,
-                                                cardFile,
-                                                tr(lang, "সদস্যপদ কার্ড ডাউনলোড / শেয়ার", "Download / Share Membership Card")
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("download_member_card_button"),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary, contentColor = Color.White)
-                                ) {
-                                    Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(t("সদস্যপদ কার্ড ডাউনলোড / শেয়ার", "Download / Share Membership Card"))
-                                }
-                            }
-                        }
+                    items(displayMembers, key = { it.id }) { member ->
+                        MemberDownloadPreviewCard(
+                            member = member,
+                            config = config,
+                            viewModel = viewModel
+                        )
                     }
                 }
             }

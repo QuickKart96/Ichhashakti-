@@ -5,6 +5,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -49,6 +50,17 @@ object IdGenerators {
             digits.length == 11 && digits.startsWith("0") -> digits.takeLast(10)
             else -> digits
         }
+    }
+
+    fun normalizeNameForLookup(name: String): String =
+        name.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+
+    fun computeLookupKey(mobileNumber: String, fullName: String): String {
+        val cleanMobile = normalizeMobile(mobileNumber)
+        val cleanName = normalizeNameForLookup(fullName)
+        val input = "$cleanMobile|$cleanName"
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     fun formatTimestamp(ts: Timestamp?): String {

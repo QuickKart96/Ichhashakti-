@@ -64,6 +64,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.Donation
 import com.example.data.model.IdGenerators
 import com.example.data.model.NgoConstants
 import com.example.data.model.UiState
@@ -118,6 +119,14 @@ fun DonationScreen(viewModel: NgoViewModel) {
     var feedback by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
 
+    // Mobile + Name lookup state in History/Receipt tab
+    var lookupMobile by remember { mutableStateOf("") }
+    var lookupName by remember { mutableStateOf("") }
+    var lookupBusy by remember { mutableStateOf(false) }
+    var lookupError by remember { mutableStateOf<String?>(null) }
+    var lookupFoundDonations by remember { mutableStateOf<List<Donation>>(emptyList()) }
+    var lookupNotFound by remember { mutableStateOf(false) }
+
     val screenshotPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -152,7 +161,7 @@ fun DonationScreen(viewModel: NgoViewModel) {
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("${t("ইতিহাস", "History")} (${myDonations.size})") },
+                text = { Text("${t("রসিদ", "Receipts")} (${myDonations.size})") },
                 modifier = Modifier.testTag("donation_tab_history")
             )
             Tab(
@@ -491,95 +500,82 @@ fun DonationScreen(viewModel: NgoViewModel) {
                 }
             }
 
-            1 -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (myDonations.isEmpty()) {
+            1 -> {
+                val displayDonations = remember(myDonations, lookupFoundDonations) {
+                    (lookupFoundDonations + myDonations).distinctBy { it.id }
+                }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     item {
-                        EmptyStateCard(
-                            icon = Icons.Filled.ReceiptLong,
-                            title = t("কোনো অনুদানের ইতিহাস নেই", "No donations recorded yet"),
-                            subtitle = t(
-                                "আপনার জমা দেওয়া প্রতিটি অনুদান ও তার রসিদ এখানে দেখতে পাবেন।",
-                                "Every donation you submit and its verification receipt will appear here."
-                            )
-                        )
-                    }
-                } else {
-                    items(myDonations, key = { it.id }) { donation ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = donation.receiptNumber,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = EmeraldPrimary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    StatusBadge(donation.status)
+                        MobileNameLookupFormCard(
+                            mobile = lookupMobile,
+                            onMobileChange = { lookupMobile = it; lookupError = null; lookupNotFound = false },
+                            fullName = lookupName,
+                            onFullNameChange = { lookupName = it; lookupError = null; lookupNotFound = false },
+                            isSearching = lookupBusy,
+                            errorText = lookupError,
+                            titleBn = "মোবাইল নম্বর ও নাম দিয়ে অনুদান রসিদ খুঁজুন",
+                            titleEn = "Find Donation Receipts by Mobile & Name",
+                            onSearchClick = {
+                                if (!FormValidators.validateMobile(lookupMobile)) {
+                                    lookupError = tr(lang, "অনুগ্রহ করে ১০ সংখ্যার সঠিক মোবাইল নম্বর লিখুন।", "Please enter a valid 10-digit mobile number.")
+                                    return@MobileNameLookupFormCard
                                 }
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = "₹ ${String.format(Locale.US, "%.2f", donation.amount)}",
-                                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MetricSansFont),
-                                    color = SaffronSecondary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "${donation.donorName} • ${donation.purpose}",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                Text(
-                                    text = IdGenerators.formatTimestamp(donation.createdAt),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (donation.adminNote.isNotBlank()) {
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = "${t("মন্তব্য", "Note")}: ${donation.adminNote}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                if (lookupName.trim().length < 2) {
+                                    lookupError = tr(lang, "অনুগ্রহ করে দাতার পূর্ণ নাম লিখুন।", "Please enter the donor's full name.")
+                                    return@MobileNameLookupFormCard
                                 }
-                                Spacer(Modifier.height(10.dp))
-                                OutlinedButton(
-                                    onClick = {
-                                        val receiptFile = CardAndReceiptGenerator.generateDonationReceiptFile(
-                                            context = context,
-                                            donation = donation,
-                                            config = config
-                                        )
-                                        CardAndReceiptGenerator.shareImageFile(
-                                            context,
-                                            receiptFile,
-                                            tr(lang, "অনুদানের রসিদ ডাউনলোড / শেয়ার", "Download / Share Donation Receipt")
-                                        )
-                                    },
-                                    modifier = Modifier.fillMaxWidth().testTag("download_receipt_button"),
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        if (donation.status == "VERIFIED")
-                                            t("যাচাইকৃত রসিদ ডাউনলোড", "Download Verified Receipt")
-                                        else
-                                            t("প্রাথমিক রসিদ ডাউনলোড (অপেক্ষমাণ)", "Download Provisional Receipt")
-                                    )
+                                scope.launch {
+                                    lookupBusy = true
+                                    lookupError = null
+                                    lookupNotFound = false
+                                    val res = viewModel.lookupByMobileAndName(lookupMobile, lookupName)
+                                    lookupFoundDonations = res.donations
+                                    lookupNotFound = res.donations.isEmpty()
+                                    lookupBusy = false
                                 }
                             }
+                        )
+                    }
+                    if (lookupNotFound) {
+                        item {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = t(
+                                        "এই মোবাইল নম্বর ও নামে কোনো অনুদান রসিদ পাওয়া যায়নি। অনুদানের সময়ের সঠিক মোবাইল নম্বর ও নাম দিয়ে চেষ্টা করুন।",
+                                        "No donation receipt found for this mobile number and name. Please check the exact details used during donation."
+                                    ),
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (displayDonations.isEmpty()) {
+                        item {
+                            EmptyStateCard(
+                                icon = Icons.Filled.ReceiptLong,
+                                title = t("কোনো অনুদানের ইতিহাস নেই", "No donations recorded yet"),
+                                subtitle = t(
+                                    "নতুন অনুদান জমা দিন অথবা উপরে মোবাইল নম্বর ও নাম দিয়ে আপনার অনুদান রসিদ ডাউনলোড করুন।",
+                                    "Submit a donation or enter your Mobile Number & Name above to fetch and download your receipts."
+                                )
+                            )
+                        }
+                    } else {
+                        items(displayDonations, key = { it.id }) { donation ->
+                            DonationDownloadCard(
+                                donation = donation,
+                                config = config
+                            )
                         }
                     }
                 }

@@ -298,7 +298,7 @@ test("5. Admin-only security: anti-spoofing, QR/UPI config protection, events, a
     realAdmin.collection("ngo_config").doc("main").set({
       ngoNameBn: "ইচ্ছাশক্তি",
       ngoNameEn: "ইচ্ছাশক্তি",
-      registrationNumber: "S/2L/987654",
+      registrationNumber: "S0057909",
       upiId: "ichchashakti@sbi",
       donationQrDataUrl: "data:image/jpeg;base64,dGVzdC1xci1jb2Rl",
       updatedAt: pastDate(),
@@ -361,4 +361,55 @@ test("5. Admin-only security: anti-spoofing, QR/UPI config protection, events, a
   );
   await assertFails(pub.collection("help_requests").doc(helpId).update({ status: "RESOLVED", adminResponse: "Hack", updatedAt: pastDate() }));
   await assertSucceeds(realAdmin.collection("help_requests").doc(helpId).update({ status: "RESOLVED", adminResponse: "Medicine arranged.", updatedAt: pastDate() }));
+});
+
+test("6. Privacy-preserving mobile + name lookup for ID Card & Receipt download", async () => {
+  const pub = dbFor(testEnv.unauthenticatedContext());
+  const validHash = "a".repeat(64);
+  const memberDocId = "memberAutoId1234567890xy";
+  const don1Id = "donAutoId1234567890aaaa";
+  const don2Id = "donAutoId1234567890bbbb";
+
+  // Valid 64-char SHA-256 member_lookup create & direct get succeed; list and short keys fail
+  await assertSucceeds(
+    pub.collection("member_lookup").doc(validHash).set({
+      memberDocId,
+      membershipId: "ICH-MEM-2026-55555",
+      createdAt: pastDate(),
+    })
+  );
+  await assertSucceeds(pub.collection("member_lookup").doc(validHash).get());
+  await assertFails(pub.collection("member_lookup").get());
+  await assertFails(pub.collection("member_lookup").doc("shortkey123").set({
+    memberDocId,
+    membershipId: "ICH-MEM-2026-55555",
+    createdAt: pastDate(),
+  }));
+  await assertFails(pub.collection("member_lookup").doc(validHash).update({
+    memberDocId: "memberAutoId1234567890zz",
+    membershipId: "ICH-MEM-2026-99999",
+    createdAt: pastDate(),
+  }));
+
+  // Valid donation_lookup create + append-only update succeed; wiping previous IDs or listing fails
+  await assertSucceeds(
+    pub.collection("donation_lookup").doc(validHash).set({
+      donationIds: [don1Id],
+      updatedAt: pastDate(),
+    })
+  );
+  await assertSucceeds(
+    pub.collection("donation_lookup").doc(validHash).update({
+      donationIds: [don1Id, don2Id],
+      updatedAt: pastDate(),
+    })
+  );
+  await assertSucceeds(pub.collection("donation_lookup").doc(validHash).get());
+  await assertFails(pub.collection("donation_lookup").get());
+  await assertFails(
+    pub.collection("donation_lookup").doc(validHash).update({
+      donationIds: [don2Id],
+      updatedAt: pastDate(),
+    })
+  );
 });

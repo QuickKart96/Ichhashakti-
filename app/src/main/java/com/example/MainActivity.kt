@@ -54,6 +54,7 @@ import com.example.i18n.LocalAppLanguage
 import com.example.i18n.t
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BloodBankScreen
+import com.example.ui.screens.CardReceiptLookupScreen
 import com.example.ui.screens.CommunityScreen
 import com.example.ui.screens.DonationScreen
 import com.example.ui.screens.HomeScreen
@@ -94,7 +95,7 @@ private enum class MainTab(
 }
 
 private enum class OverlayScreen {
-    NONE, NOTIFICATIONS, SETTINGS, ADMIN_LOGIN, ADMIN_PANEL
+    NONE, NOTIFICATIONS, SETTINGS, ADMIN_LOGIN, ADMIN_PANEL, CARD_RECEIPT_LOOKUP
 }
 
 @Composable
@@ -238,6 +239,13 @@ private fun NgoMainShell(
             )
             return
         }
+        OverlayScreen.CARD_RECEIPT_LOOKUP -> {
+            CardReceiptLookupScreen(
+                viewModel = viewModel,
+                onBack = { onOverlayChange(OverlayScreen.NONE) }
+            )
+            return
+        }
         OverlayScreen.NONE -> Unit
     }
 
@@ -282,7 +290,8 @@ private fun NgoMainShell(
                     },
                     onNavigateNotifications = { onOverlayChange(OverlayScreen.NOTIFICATIONS) },
                     onNavigateAdmin = { onOverlayChange(OverlayScreen.ADMIN_PANEL) },
-                    onNavigateSettings = { onOverlayChange(OverlayScreen.SETTINGS) }
+                    onNavigateSettings = { onOverlayChange(OverlayScreen.SETTINGS) },
+                    onNavigateLookup = { onOverlayChange(OverlayScreen.CARD_RECEIPT_LOOKUP) }
                 )
                 MainTab.MEMBER -> MemberScreen(viewModel = viewModel)
                 MainTab.DONATE -> DonationScreen(viewModel = viewModel)

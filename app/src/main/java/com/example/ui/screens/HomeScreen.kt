@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Bloodtype
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Handshake
@@ -98,7 +99,8 @@ fun HomeScreen(
     onNavigateCommunity: (Int) -> Unit,
     onNavigateNotifications: () -> Unit,
     onNavigateAdmin: () -> Unit,
-    onNavigateSettings: () -> Unit
+    onNavigateSettings: () -> Unit,
+    onNavigateLookup: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
@@ -401,6 +403,72 @@ fun HomeScreen(
                     testTag = "quick_help_card",
                     modifier = Modifier.weight(1f)
                 )
+            }
+            Spacer(Modifier.height(12.dp))
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onNavigateLookup)
+                    .testTag("home_lookup_card_receipt_button"),
+                colors = CardDefaults.cardColors(containerColor = EmeraldPrimary),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Surface(
+                            color = Color.White.copy(alpha = 0.18f),
+                            shape = CircleShape,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Download,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = t("আইডি কার্ড ও রসিদ ডাউনলোড", "Download ID Card & Receipt"),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = t(
+                                    "শুধুমাত্র মোবাইল নম্বর ও নাম দিয়ে অটোমেটিক ডাউনলোড করুন",
+                                    "Auto-fetch & download using Mobile Number & Name"
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFD0F0DF)
+                            )
+                        }
+                    }
+                    Surface(
+                        color = SaffronSecondary,
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            text = t("খুঁজুন", "Find"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
             }
         }
 
