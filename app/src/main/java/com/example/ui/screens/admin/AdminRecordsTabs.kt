@@ -41,6 +41,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,14 +71,23 @@ import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.SaffronSecondary
 import com.example.ui.viewmodel.NgoViewModel
 import com.example.util.CardAndReceiptGenerator
+import com.example.util.ImageUtils
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdminMembersTab(viewModel: NgoViewModel) {
     val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val scope = rememberCoroutineScope()
     val members by viewModel.allMembers.collectAsStateWithLifecycle()
+    val config by viewModel.ngoConfig.collectAsStateWithLifecycle()
+
+    LaunchedEffect(members.size) {
+        if (members.isNotEmpty()) {
+            viewModel.backfillLookupIndexesForMembers(members)
+        }
+    }
 
     var search by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf("ALL") }
@@ -144,36 +154,84 @@ fun AdminMembersTab(viewModel: NgoViewModel) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    viewModel.memberFinanceRepo.updateMemberStatus(m, "APPROVED", "Approved by Admin")
-                                        .onSuccess {
-                                            viewModel.syncLiveStatsToCloud()
-                                            Toast.makeText(context, "Member Approved", Toast.LENGTH_SHORT).show()
-                                        }
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
-                            modifier = Modifier.weight(1f).testTag("approve_member_${m.id}")
-                        ) {
-                            Icon(Icons.Filled.Check, null, Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(t("অনুমোদন", "Approve"))
+                    if (m.status == "APPROVED") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        val dataUrl = viewModel.coreRepo.getMediaDataUrl(m.photoMediaId).getOrNull()
+                                        val photoBmp = ImageUtils.decodeBase64OrDataUrl(dataUrl)
+                                        val cardFile = CardAndReceiptGenerator.generateMembershipCardFile(context, m, config, photoBmp)
+                                        CardAndReceiptGenerator.saveImageToGallery(context, cardFile, "Ichchashakti_ID_${m.membershipId}")
+                                            .onSuccess {
+                                                Toast.makeText(context, tr(lang, "আইডি কার্ড গ্যালারিতে সেভ হয়েছে!", "ID Card saved to Gallery!"), Toast.LENGTH_SHORT).show()
+                                            }
+                                            .onFailure {
+                                                CardAndReceiptGenerator.shareImageFile(context, cardFile, tr(lang, "সদস্যপদ আইডি কার্ড", "Membership ID Card"))
+                                            }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
+                                modifier = Modifier.weight(1f).testTag("admin_download_card_${m.id}")
+                            ) {
+                                Icon(Icons.Filled.Download, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(t("আইডি কার্ড", "ID Card"))
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        val receiptFile = CardAndReceiptGenerator.generateMemberRegistrationReceiptFile(context, m, config)
+                                        CardAndReceiptGenerator.saveImageToGallery(context, receiptFile, "Ichchashakti_RegReceipt_${m.membershipId}")
+                                            .onSuccess {
+                                                Toast.makeText(context, tr(lang, "রসিদ গ্যালারিতে সেভ হয়েছে!", "Receipt saved to Gallery!"), Toast.LENGTH_SHORT).show()
+                                            }
+                                            .onFailure {
+                                                CardAndReceiptGenerator.shareImageFile(context, receiptFile, tr(lang, "রেজিস্ট্রেশন রসিদ", "Registration Receipt"))
+                                            }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f).testTag("admin_download_receipt_${m.id}")
+                            ) {
+                                Icon(Icons.Filled.Download, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(t("রসিদ", "Receipt"))
+                            }
                         }
-                        OutlinedButton(
-                            onClick = {
-                                scope.launch {
-                                    viewModel.memberFinanceRepo.updateMemberStatus(m, "REJECTED", "Application rejected by Admin")
-                                        .onSuccess { Toast.makeText(context, "Member Rejected", Toast.LENGTH_SHORT).show() }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        viewModel.memberFinanceRepo.updateMemberStatus(m, "APPROVED", "Approved by Admin")
+                                            .onSuccess {
+                                                viewModel.syncLiveStatsToCloud()
+                                                Toast.makeText(context, tr(lang, "সদস্য অনুমোদিত হয়েছে!", "Member Approved"), Toast.LENGTH_SHORT).show()
+                                            }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
+                                modifier = Modifier.weight(1f).testTag("approve_member_${m.id}")
+                            ) {
+                                Icon(Icons.Filled.Check, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(t("অনুমোদন", "Approve"))
+                            }
+                            if (m.status != "REJECTED") {
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            viewModel.memberFinanceRepo.updateMemberStatus(m, "REJECTED", "Application rejected by Admin")
+                                                .onSuccess { Toast.makeText(context, tr(lang, "আবেদন বাতিল করা হয়েছে", "Member Rejected"), Toast.LENGTH_SHORT).show() }
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f).testTag("reject_member_${m.id}")
+                                ) {
+                                    Icon(Icons.Filled.Close, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(t("বাতিল", "Reject"), color = MaterialTheme.colorScheme.error)
                                 }
-                            },
-                            modifier = Modifier.weight(1f).testTag("reject_member_${m.id}")
-                        ) {
-                            Icon(Icons.Filled.Close, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
-                            Spacer(Modifier.width(4.dp))
-                            Text(t("বাতিল", "Reject"), color = MaterialTheme.colorScheme.error)
+                            }
                         }
                     }
                 }
@@ -191,6 +249,12 @@ fun AdminDonationsAndExpensesTab(viewModel: NgoViewModel) {
     val expensesState by viewModel.expenses.collectAsStateWithLifecycle()
     val config by viewModel.ngoConfig.collectAsStateWithLifecycle()
     val expenses = (expensesState as? UiState.Success)?.data ?: emptyList()
+
+    LaunchedEffect(donations.size) {
+        if (donations.isNotEmpty()) {
+            viewModel.backfillLookupIndexesForDonations(donations)
+        }
+    }
 
     var inspectMediaId by remember { mutableStateOf<String?>(null) }
 
@@ -247,30 +311,34 @@ fun AdminDonationsAndExpensesTab(viewModel: NgoViewModel) {
                             Text(t("রসিদ", "Receipt"))
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    viewModel.memberFinanceRepo.verifyDonation(d, "VERIFIED", viewModel.currentAdminLabel, "Payment verified")
-                                        .onSuccess {
-                                            viewModel.syncLiveStatsToCloud()
-                                            Toast.makeText(context, tr(lang, "অনুদান যাচাইকৃত!", "Donation Verified!"), Toast.LENGTH_SHORT).show()
+                    if (d.status != "VERIFIED") {
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        viewModel.memberFinanceRepo.verifyDonation(d, "VERIFIED", viewModel.currentAdminLabel, "Payment verified")
+                                            .onSuccess {
+                                                viewModel.syncLiveStatsToCloud()
+                                                Toast.makeText(context, tr(lang, "অনুদান যাচাইকৃত!", "Donation Verified!"), Toast.LENGTH_SHORT).show()
+                                            }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
+                                modifier = Modifier.weight(1f).testTag("verify_donation_${d.id}")
+                            ) { Text(t("যাচাই করুন", "Verify")) }
+                            if (d.status != "REJECTED") {
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            viewModel.memberFinanceRepo.verifyDonation(d, "REJECTED", viewModel.currentAdminLabel, "Payment could not be verified")
+                                                .onSuccess { Toast.makeText(context, tr(lang, "অনুদান বাতিল করা হয়েছে", "Donation Rejected"), Toast.LENGTH_SHORT).show() }
                                         }
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
-                            modifier = Modifier.weight(1f).testTag("verify_donation_${d.id}")
-                        ) { Text(t("যাচাই করুন", "Verify")) }
-                        OutlinedButton(
-                            onClick = {
-                                scope.launch {
-                                    viewModel.memberFinanceRepo.verifyDonation(d, "REJECTED", viewModel.currentAdminLabel, "Payment could not be verified")
-                                        .onSuccess { Toast.makeText(context, "Donation Rejected", Toast.LENGTH_SHORT).show() }
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text(t("বাতিল", "Reject"), color = MaterialTheme.colorScheme.error) }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(t("বাতিল", "Reject"), color = MaterialTheme.colorScheme.error) }
+                            }
+                        }
                     }
                 }
             }
@@ -374,21 +442,29 @@ fun AdminBloodTab(viewModel: NgoViewModel) {
                         StatusBadge(req.status)
                     }
                     Text("${req.hospitalName}, ${req.hospitalLocation} • ${req.contactNumber}", style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Button(
-                            onClick = { scope.launch { viewModel.memberFinanceRepo.updateBloodRequestStatus(req, "VERIFIED") } },
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
-                            modifier = Modifier.weight(1f)
-                        ) { Text(t("যাচাই", "Verify")) }
-                        OutlinedButton(
-                            onClick = { scope.launch { viewModel.memberFinanceRepo.updateBloodRequestStatus(req, "FULFILLED") } },
-                            modifier = Modifier.weight(1f)
-                        ) { Text(t("সম্পন্ন", "Fulfill")) }
-                        OutlinedButton(
-                            onClick = { scope.launch { viewModel.memberFinanceRepo.updateBloodRequestStatus(req, "REJECTED") } },
-                            modifier = Modifier.weight(1f)
-                        ) { Text(t("বাতিল", "Reject"), color = MaterialTheme.colorScheme.error) }
+                    if (req.status != "FULFILLED") {
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (req.status != "VERIFIED") {
+                                Button(
+                                    onClick = { scope.launch { viewModel.memberFinanceRepo.updateBloodRequestStatus(req, "VERIFIED") } },
+                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(t("যাচাই", "Verify")) }
+                            } else {
+                                Button(
+                                    onClick = { scope.launch { viewModel.memberFinanceRepo.updateBloodRequestStatus(req, "FULFILLED") } },
+                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(t("সম্পন্ন", "Fulfill")) }
+                            }
+                            if (req.status == "PENDING") {
+                                OutlinedButton(
+                                    onClick = { scope.launch { viewModel.memberFinanceRepo.updateBloodRequestStatus(req, "REJECTED") } },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(t("বাতিল", "Reject"), color = MaterialTheme.colorScheme.error) }
+                            }
+                        }
                     }
                 }
             }
@@ -442,22 +518,26 @@ fun AdminVolunteersAndHelpTab(viewModel: NgoViewModel) {
                         StatusBadge(v.status)
                     }
                     Text("${v.mobileNumber} • ${v.district} • ${v.skills}", style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    viewModel.memberFinanceRepo.updateVolunteerStatus(v, "APPROVED", "Welcome to Ichchashakti team!")
-                                    viewModel.syncLiveStatsToCloud()
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
-                            modifier = Modifier.weight(1f)
-                        ) { Text(t("অনুমোদন", "Approve")) }
-                        OutlinedButton(
-                            onClick = { scope.launch { viewModel.memberFinanceRepo.updateVolunteerStatus(v, "REJECTED", "Application declined") } },
-                            modifier = Modifier.weight(1f)
-                        ) { Text(t("বাতিল", "Reject"), color = MaterialTheme.colorScheme.error) }
+                    if (v.status != "APPROVED") {
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        viewModel.memberFinanceRepo.updateVolunteerStatus(v, "APPROVED", "Welcome to Ichchashakti team!")
+                                        viewModel.syncLiveStatsToCloud()
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
+                                modifier = Modifier.weight(1f)
+                            ) { Text(t("অনুমোদন", "Approve")) }
+                            if (v.status != "REJECTED") {
+                                OutlinedButton(
+                                    onClick = { scope.launch { viewModel.memberFinanceRepo.updateVolunteerStatus(v, "REJECTED", "Application declined") } },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(t("বাতিল", "Reject"), color = MaterialTheme.colorScheme.error) }
+                            }
+                        }
                     }
                 }
             }

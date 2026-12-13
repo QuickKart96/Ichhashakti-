@@ -115,7 +115,7 @@ fun CardReceiptLookupScreen(
                         Text(
                             text = "${config.ngoNameBn} • ${t("রেজি. নং", "Reg. No")}: ${config.registrationNumber}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                            color = Color(0xFFD0F0DF)
                         )
                     }
                 },
@@ -186,13 +186,21 @@ fun CardReceiptLookupScreen(
             if (hasSearched && result != null) {
                 if (result.member == null && result.donations.isEmpty()) {
                     item {
+                        val isPermError = result.cloudError?.contains("PERMISSION_DENIED", ignoreCase = true) == true
                         EmptyStateCard(
                             icon = Icons.Filled.Search,
                             title = t("কোনো রেকর্ড পাওয়া যায়নি", "No Matching Record Found"),
-                            subtitle = t(
-                                "রেজিস্ট্রেশন বা অনুদানের সময় যে ১০ সংখ্যার মোবাইল নম্বর এবং ঠিক যে বানানে নাম দিয়েছিলেন সেটি মিলিয়ে আবার চেষ্টা করুন।",
-                                "Please check that the 10-digit mobile number and exact spelling of the name match your registration or donation submission."
-                            )
+                            subtitle = if (isPermError) {
+                                t(
+                                    "ক্লাউড লুকআপ চালু করতে Firebase Console → Firestore Database → Rules-এ নতুন সিকিউরিটি রুলস Publish করুন এবং অ্যাডমিন প্যানেল একবার খুলুন।",
+                                    "To enable cross-device lookup, publish the updated Firestore Rules in Firebase Console and open Admin Panel once."
+                                )
+                            } else {
+                                t(
+                                    "রেজিস্ট্রেশন বা অনুদানের সময় যে ১০ সংখ্যার মোবাইল নম্বর এবং ঠিক যে বানানে নাম দিয়েছিলেন সেটি মিলিয়ে আবার চেষ্টা করুন।",
+                                    "Please check that the 10-digit mobile number and exact spelling of the name match your registration or donation submission."
+                                )
+                            }
                         )
                     }
                 } else {

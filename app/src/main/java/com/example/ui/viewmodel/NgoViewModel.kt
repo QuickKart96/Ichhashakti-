@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -306,9 +307,33 @@ class NgoViewModel(
     }
 
     /**
+     * Silently ensures all existing members/donations have privacy-preserving mobile+name lookup indexes
+     * when viewed by an Admin so older registrations also work for cross-device public lookup.
+     */
+    fun backfillLookupIndexesForMembers(members: List<Member>) {
+        if (!isAdmin.value && !initialIsAdmin) return
+        viewModelScope.launch {
+            members.forEach { m ->
+                memberFinanceRepo.ensureMemberLookupIndexed(m.id, m.membershipId, m.mobileNumber, m.fullName)
+            }
+        }
+    }
+
+    fun backfillLookupIndexesForDonations(donations: List<Donation>) {
+        if (!isAdmin.value && !initialIsAdmin) return
+        viewModelScope.launch {
+            donations.forEach { d ->
+                memberFinanceRepo.ensureDonationLookupIndexed(d.id, d.mobileNumber, d.donorName)
+            }
+        }
+    }
+
+    /**
      * Looks up a user's Membership record and Donation receipts using ONLY their
-     * Mobile Number + Registered Name (checks local device records, Admin records if signed in,
-     * and privacy-preserving Firestore lookup collections).
+     * Mobile Number + Registered Name:
+     * 1. Reads LocalSubmissionStore IDs directly (avoids cold WhileSubscribed empty cache!)
+     * 2. Checks privacy-preserving Firestore lookup collections (`member_lookup` / `donation_lookup`)
+     * 3. If signed in as Admin, also queries `members` / `donations` directly and auto-backfills lookup indexes!
      */
     suspend fun lookupByMobileAndName(
         mobileNumber: String,
@@ -317,20 +342,39 @@ class NgoViewModel(
         val cleanMobile = IdGenerators.normalizeMobile(mobileNumber)
         val cleanName = IdGenerators.normalizeNameForLookup(fullName)
 
-        // 1. Check local device & admin in-memory pools first (works immediately even for older records)
-        val localMembers = ((myMembers.value as? UiState.Success)?.data.orEmpty() + allMembers.value)
-            .distinctBy { it.id }
-        val localMember = localMembers.firstOrNull {
-            IdGenerators.normalizeMobile(it.mobileNumber) == cleanMobile &&
-                IdGenerators.normalizeNameForLookup(it.fullName) == cleanName
+        fun nameMatches(candidate: String): Boolean {
+            val c = IdGenerators.normalizeNameForLookup(candidate)
+            return c == cleanName || c.contains(cleanName) || cleanName.contains(c)
         }
 
-        val localDonations = ((myDonations.value as? UiState.Success)?.data.orEmpty() + allDonations.value)
-            .distinctBy { it.id }
-            .filter {
-                IdGenerators.normalizeMobile(it.mobileNumber) == cleanMobile &&
-                    IdGenerators.normalizeNameForLookup(it.donorName) == cleanName
-            }
+        // 1. Fetch actual documents for this device's saved submission IDs directly (never stale/cold)
+        val savedMemberIds = runCatching { coreRepo.submissionStore.memberIds.first() }.getOrDefault(emptySet())
+        val savedDonationIds = runCatching { coreRepo.submissionStore.donationIds.first() }.getOrDefault(emptySet())
+        val directLocalMembers = memberFinanceRepo.getMembersByIdsOnce(savedMemberIds)
+        val directLocalDonations = memberFinanceRepo.getDonationsByIdsOnce(savedDonationIds)
+
+        val localMembersPool = (
+            directLocalMembers +
+                (myMembers.value as? UiState.Success)?.data.orEmpty() +
+                allMembers.value
+            ).distinctBy { it.id }
+
+        val localMember = localMembersPool.firstOrNull {
+            IdGenerators.normalizeMobile(it.mobileNumber) == cleanMobile &&
+                IdGenerators.normalizeNameForLookup(it.fullName) == cleanName
+        } ?: localMembersPool.firstOrNull {
+            IdGenerators.normalizeMobile(it.mobileNumber) == cleanMobile && nameMatches(it.fullName)
+        }
+
+        val localDonationsPool = (
+            directLocalDonations +
+                (myDonations.value as? UiState.Success)?.data.orEmpty() +
+                allDonations.value
+            ).distinctBy { it.id }
+
+        val localDonations = localDonationsPool.filter {
+            IdGenerators.normalizeMobile(it.mobileNumber) == cleanMobile && nameMatches(it.donorName)
+        }
 
         // 2. Query Firestore privacy-preserving lookup collections for cross-device retrieval
         var cloudError: String? = null
@@ -345,8 +389,21 @@ class NgoViewModel(
             emptyList()
         }
 
-        val resolvedMember = cloudMember ?: localMember
-        val resolvedDonations = (cloudDonations + localDonations)
+        // 3. If signed in as Admin and lookup index didn't exist yet (older record), query Firestore directly & backfill!
+        val adminActive = isAdmin.value || initialIsAdmin
+        val adminMember = if (adminActive && cloudMember == null && localMember == null) {
+            memberFinanceRepo.findMemberAsAdminByMobileAndName(cleanMobile, fullName).getOrNull()
+        } else {
+            null
+        }
+        val adminDonations = if (adminActive && cloudDonations.isEmpty() && localDonations.isEmpty()) {
+            memberFinanceRepo.findDonationsAsAdminByMobileAndName(cleanMobile, fullName).getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+
+        val resolvedMember = cloudMember ?: localMember ?: adminMember
+        val resolvedDonations = (cloudDonations + localDonations + adminDonations)
             .distinctBy { it.id }
             .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
 
