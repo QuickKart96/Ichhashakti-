@@ -120,11 +120,16 @@ class NgoCoreRepository(
         db.collection("ngo_config").document("main")
             .snapshots()
             .map { snap ->
-                if (snap.exists()) {
+                val raw = if (snap.exists()) {
                     snap.toObject(NgoConfig::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                         ?: NgoConfig()
                 } else {
                     NgoConfig()
+                }
+                if (raw.registrationNumber.isBlank()) {
+                    raw.copy(registrationNumber = NgoConstants.DEFAULT_REGISTRATION_NUMBER)
+                } else {
+                    raw
                 }
             }
 
@@ -135,6 +140,7 @@ class NgoCoreRepository(
             val payload = mapOf(
                 "ngoNameBn" to config.ngoNameBn.trim().ifEmpty { "ইচ্ছাশক্তি" },
                 "ngoNameEn" to config.ngoNameEn.trim().ifEmpty { "ইচ্ছাশক্তি" },
+                "registrationNumber" to config.registrationNumber.trim().ifEmpty { NgoConstants.DEFAULT_REGISTRATION_NUMBER },
                 "welcomeMessageBn" to config.welcomeMessageBn.trim(),
                 "welcomeMessageEn" to config.welcomeMessageEn.trim(),
                 "aboutBn" to config.aboutBn.trim(),

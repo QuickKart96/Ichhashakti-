@@ -57,6 +57,7 @@ service cloud.firestore {
     function isValidNgoConfig(data) {
       return data.ngoNameBn is string && data.ngoNameBn.size() >= 1 && data.ngoNameBn.size() <= 120 &&
              data.ngoNameEn is string && data.ngoNameEn.size() >= 1 && data.ngoNameEn.size() <= 120 &&
+             optString(data, 'registrationNumber', 120) &&
              optString(data, 'welcomeMessageBn', 600) &&
              optString(data, 'welcomeMessageEn', 600) &&
              optString(data, 'aboutBn', 2000) &&
@@ -293,11 +294,11 @@ service cloud.firestore {
       allow list: if false;
       allow create: if isAdmin() && configId == 'main' &&
                        incoming().keys().hasAll(['ngoNameBn', 'ngoNameEn', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['ngoNameBn', 'ngoNameEn', 'welcomeMessageBn', 'welcomeMessageEn', 'aboutBn', 'aboutEn', 'missionBn', 'missionEn', 'visionBn', 'visionEn', 'emergencyPhone', 'whatsappNumber', 'supportEmail', 'officeAddress', 'facebookUrl', 'websiteUrl', 'upiId', 'donationQrDataUrl', 'logoDataUrl', 'privacyPolicyEn', 'privacyPolicyBn', 'termsEn', 'termsBn', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ngoNameBn', 'ngoNameEn', 'registrationNumber', 'welcomeMessageBn', 'welcomeMessageEn', 'aboutBn', 'aboutEn', 'missionBn', 'missionEn', 'visionBn', 'visionEn', 'emergencyPhone', 'whatsappNumber', 'supportEmail', 'officeAddress', 'facebookUrl', 'websiteUrl', 'upiId', 'donationQrDataUrl', 'logoDataUrl', 'privacyPolicyEn', 'privacyPolicyBn', 'termsEn', 'termsBn', 'updatedAt']) &&
                        isValidNgoConfig(incoming());
       allow update: if isAdmin() && configId == 'main' &&
                        isValidNgoConfig(incoming()) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['ngoNameBn', 'ngoNameEn', 'welcomeMessageBn', 'welcomeMessageEn', 'aboutBn', 'aboutEn', 'missionBn', 'missionEn', 'visionBn', 'visionEn', 'emergencyPhone', 'whatsappNumber', 'supportEmail', 'officeAddress', 'facebookUrl', 'websiteUrl', 'upiId', 'donationQrDataUrl', 'logoDataUrl', 'privacyPolicyEn', 'privacyPolicyBn', 'termsEn', 'termsBn', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['ngoNameBn', 'ngoNameEn', 'registrationNumber', 'welcomeMessageBn', 'welcomeMessageEn', 'aboutBn', 'aboutEn', 'missionBn', 'missionEn', 'visionBn', 'visionEn', 'emergencyPhone', 'whatsappNumber', 'supportEmail', 'officeAddress', 'facebookUrl', 'websiteUrl', 'upiId', 'donationQrDataUrl', 'logoDataUrl', 'privacyPolicyEn', 'privacyPolicyBn', 'termsEn', 'termsBn', 'updatedAt']);
       allow delete: if false;
     }
 

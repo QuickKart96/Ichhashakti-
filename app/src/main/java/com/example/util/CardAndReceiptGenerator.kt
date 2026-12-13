@@ -21,6 +21,7 @@ import com.example.data.model.Donation
 import com.example.data.model.IdGenerators
 import com.example.data.model.Member
 import com.example.data.model.NgoConfig
+import com.example.data.model.NgoConstants
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -67,9 +68,11 @@ object CardAndReceiptGenerator {
 
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#D0F0DF")
-            textSize = 26f
+            textSize = 24f
         }
-        canvas.drawText("OFFICIAL MEMBERSHIP IDENTITY CARD", 184f, 130f, subPaint)
+        val regNo = config.registrationNumber.ifBlank { NgoConstants.DEFAULT_REGISTRATION_NUMBER }
+        val cardSubtitle = "OFFICIAL MEMBERSHIP CARD  •  REG. NO: $regNo"
+        canvas.drawText(cardSubtitle, 184f, 130f, subPaint)
 
         // Member Photo Frame
         val photoFrame = RectF(48f, 224f, 298f, 510f)
@@ -176,9 +179,11 @@ object CardAndReceiptGenerator {
         canvas.drawText(config.ngoNameBn, 214f, 108f, titlePaint)
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#D0F0DF")
-            textSize = 28f
+            textSize = 25f
         }
-        canvas.drawText("OFFICIAL DONATION RECEIPT", 214f, 160f, subPaint)
+        val receiptRegNo = config.registrationNumber.ifBlank { NgoConstants.DEFAULT_REGISTRATION_NUMBER }
+        val receiptSubtitle = "OFFICIAL DONATION RECEIPT  •  REG. NO: $receiptRegNo"
+        canvas.drawText(receiptSubtitle, 214f, 160f, subPaint)
 
         // Status Banner
         val isVerified = donation.status == "VERIFIED"
@@ -270,13 +275,15 @@ object CardAndReceiptGenerator {
         context: Context,
         reportTitle: String,
         headers: List<String>,
-        rows: List<List<String>>
+        rows: List<List<String>>,
+        registrationNumber: String = NgoConstants.DEFAULT_REGISTRATION_NUMBER
     ) {
         fun esc(s: String) = s
             .replace("&", "&amp;")
             .replace("<", "&lt;")
             .replace(">", "&gt;")
 
+        val effectiveRegNo = registrationNumber.ifBlank { NgoConstants.DEFAULT_REGISTRATION_NUMBER }
         val html = buildString {
             append("<html><head><meta charset='utf-8'/><style>")
             append("body{font-family:sans-serif;padding:16px;color:#17211C;}")
@@ -285,7 +292,7 @@ object CardAndReceiptGenerator {
             append("th{background:#0D5839;color:#fff;padding:6px;text-align:left;}")
             append("td{border-bottom:1px solid #ddd;padding:6px;}")
             append("</style></head><body>")
-            append("<h2>ইচ্ছাশক্তি — ${esc(reportTitle)}</h2>")
+            append("<h2>ইচ্ছাশক্তি (Reg. No: ${esc(effectiveRegNo)}) — ${esc(reportTitle)}</h2>")
             append("<p>Generated: ${IdGenerators.todayIso()} | Total Records: ${rows.size}</p>")
             append("<table><thead><tr>")
             headers.forEach { append("<th>${esc(it)}</th>") }

@@ -290,6 +290,7 @@ fun AdminBrandingConfigTab(viewModel: NgoViewModel) {
     val config by viewModel.ngoConfig.collectAsStateWithLifecycle()
     val admins by viewModel.adminsList.collectAsStateWithLifecycle()
 
+    var registrationNumber by remember { mutableStateOf(config.registrationNumber) }
     var upiId by remember { mutableStateOf(config.upiId) }
     var donationQrDataUrl by remember { mutableStateOf(config.donationQrDataUrl) }
     var logoDataUrl by remember { mutableStateOf(config.logoDataUrl) }
@@ -310,6 +311,7 @@ fun AdminBrandingConfigTab(viewModel: NgoViewModel) {
     var newAdminName by remember { mutableStateOf("") }
 
     LaunchedEffect(config) {
+        registrationNumber = config.registrationNumber
         upiId = config.upiId
         donationQrDataUrl = config.donationQrDataUrl
         logoDataUrl = config.logoDataUrl
@@ -353,7 +355,20 @@ fun AdminBrandingConfigTab(viewModel: NgoViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text(t("অফিশিয়াল অনুদান QR ও UPI সেটআপ", "Official Donation QR Code & UPI Setup"), style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
+            Text(t("সংস্থার সরকারি নিবন্ধন নম্বর", "Official NGO Registration Number"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        }
+        item {
+            OutlinedTextField(
+                value = registrationNumber,
+                onValueChange = { registrationNumber = it },
+                label = { Text(t("এনজিও রেজিস্ট্রেশন নম্বর (যেমন: S0057909)", "NGO Registration Number (e.g. S0057909)")) },
+                supportingText = { Text(t("এটি হোম পেজ, অনুদান, সেটিংস, সদস্যপদ কার্ড, রসিদ ও রিপোর্টে দেখাবে", "Displayed across Home, Donations, Settings, Membership Cards, Receipts & Reports")) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("admin_reg_number_input")
+            )
+        }
+        item {
+            Text(t("অফিশিয়াল অনুদান QR ও UPI সেটআপ", "Official Donation QR Code & UPI Setup"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         }
         item {
             PhotoPickerCard(
@@ -418,6 +433,7 @@ fun AdminBrandingConfigTab(viewModel: NgoViewModel) {
                 onClick = {
                     scope.launch {
                         val updated = config.copy(
+                            registrationNumber = registrationNumber,
                             upiId = upiId,
                             donationQrDataUrl = donationQrDataUrl,
                             logoDataUrl = logoDataUrl,

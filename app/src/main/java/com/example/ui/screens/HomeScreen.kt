@@ -134,14 +134,26 @@ fun HomeScreen(
                 ) {
                     NgoLogoAvatar(logoDataUrl = config.logoDataUrl, size = 48.dp)
                     Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = config.ngoNameBn,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column {
+                        Text(
+                            text = config.ngoNameBn,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (config.registrationNumber.isNotBlank()) {
+                            Text(
+                                text = "${t("রেজি. নং", "Reg. No")}: ${config.registrationNumber}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SaffronSecondary,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -404,10 +416,25 @@ fun HomeScreen(
                     Text(
                         text = t("আমাদের সম্পর্কে", "About Our NGO"),
                         style = MaterialTheme.typography.titleLarge,
-                        color = EmeraldPrimary
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.height(6.dp))
                     TricolorAccentBar(modifier = Modifier.width(72.dp))
+                    if (config.registrationNumber.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = "${t("সরকারি নিবন্ধিত সংস্থা • রেজি. নং", "Registered NGO • Reg. No")}: ${config.registrationNumber}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(10.dp))
                     Text(
                         text = if (lang == AppLanguage.BENGALI) config.aboutBn else config.aboutEn,

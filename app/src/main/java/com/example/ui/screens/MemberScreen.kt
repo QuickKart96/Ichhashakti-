@@ -485,12 +485,21 @@ fun MemberScreen(viewModel: NgoViewModel) {
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = member.membershipId,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = EmeraldPrimary,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = member.membershipId,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        if (config.registrationNumber.isNotBlank()) {
+                                            Text(
+                                                text = "${config.ngoNameBn} • ${t("রেজি. নং", "Reg. No")}: ${config.registrationNumber}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                     StatusBadge(member.status)
                                 }
                                 Spacer(Modifier.height(10.dp))

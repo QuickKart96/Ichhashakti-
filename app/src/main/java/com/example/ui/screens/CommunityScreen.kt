@@ -99,6 +99,7 @@ fun CommunityScreen(
     var selectedTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     LaunchedEffect(initialTab) { selectedTab = initialTab.coerceIn(0, 2) }
 
+    val ngoConfig by viewModel.ngoConfig.collectAsStateWithLifecycle()
     val eventsState by viewModel.events.collectAsStateWithLifecycle()
     val myEventRegsState by viewModel.myEventRegistrations.collectAsStateWithLifecycle()
     val myVolunteersState by viewModel.myVolunteers.collectAsStateWithLifecycle()
@@ -351,6 +352,14 @@ fun CommunityScreen(
                                     modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp))
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = t(
+                                            "ইচ্ছাশক্তি • রেজি. নং: ${ngoConfig.registrationNumber}",
+                                            "ইচ্ছাশক্তি • Reg. No: ${ngoConfig.registrationNumber}"
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                     Text(v.volunteerIdCode, style = MaterialTheme.typography.labelMedium, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
                                     Text(v.fullName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     Text("${v.district} • ${v.skills}", style = MaterialTheme.typography.bodySmall)

@@ -287,6 +287,14 @@ fun SettingsScreen(
                             color = Color.White,
                             fontWeight = FontWeight.Bold
                         )
+                        if (config.registrationNumber.isNotBlank()) {
+                            Text(
+                                text = "${t("রেজি. নং", "Reg. No")}: ${config.registrationNumber}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFFFE0B2),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                         if (isAdmin && viewModel.currentUserPhone.isNotBlank()) {
                             Text(
                                 text = viewModel.currentUserPhone,
@@ -389,9 +397,11 @@ fun SettingsScreen(
                 onClick = {
                     dialogTitle = if (lang == AppLanguage.BENGALI) "আমাদের সম্পর্কে" else "About Us"
                     dialogBody = if (lang == AppLanguage.BENGALI) {
-                        "${config.aboutBn}\n\nলক্ষ্য:\n${config.missionBn}\n\nদৃষ্টিভঙ্গি:\n${config.visionBn}"
+                        val regLine = if (config.registrationNumber.isNotBlank()) "সরকারি রেজিস্ট্রেশন নম্বর: ${config.registrationNumber}\n\n" else ""
+                        "$regLine${config.aboutBn}\n\nলক্ষ্য:\n${config.missionBn}\n\nদৃষ্টিভঙ্গি:\n${config.visionBn}"
                     } else {
-                        "${config.aboutEn}\n\nMission:\n${config.missionEn}\n\nVision:\n${config.visionEn}"
+                        val regLine = if (config.registrationNumber.isNotBlank()) "Registration No: ${config.registrationNumber}\n\n" else ""
+                        "$regLine${config.aboutEn}\n\nMission:\n${config.missionEn}\n\nVision:\n${config.visionEn}"
                     }
                 }
             )

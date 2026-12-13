@@ -145,6 +145,7 @@ private fun AdminOverviewAndExportTab(viewModel: NgoViewModel) {
     val eventRegs by viewModel.allEventRegistrations.collectAsStateWithLifecycle()
     val helpReqs by viewModel.allHelpRequests.collectAsStateWithLifecycle()
     val expensesState by viewModel.expenses.collectAsStateWithLifecycle()
+    val config by viewModel.ngoConfig.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
 
     val verifiedDonationsSum = donations.filter { it.status == "VERIFIED" }.sumOf { it.amount }
@@ -237,7 +238,7 @@ private fun AdminOverviewAndExportTab(viewModel: NgoViewModel) {
                 onExportCsv = { exportTable("Ichchashakti_Members", "Members", XlsxExporter.membersTable(members), true) },
                 onPrint = {
                     val (h, r) = XlsxExporter.membersTable(members)
-                    CardAndReceiptGenerator.printHtmlReport(context, "Members Report", h, r)
+                    CardAndReceiptGenerator.printHtmlReport(context, "Members Report", h, r, config.registrationNumber)
                 },
                 testTagPrefix = "export_members"
             )
@@ -250,7 +251,7 @@ private fun AdminOverviewAndExportTab(viewModel: NgoViewModel) {
                 onExportCsv = { exportTable("Ichchashakti_BloodDonors", "Blood Donors", XlsxExporter.bloodDonorsTable(donors), true) },
                 onPrint = {
                     val (h, r) = XlsxExporter.bloodDonorsTable(donors)
-                    CardAndReceiptGenerator.printHtmlReport(context, "Blood Donors Report", h, r)
+                    CardAndReceiptGenerator.printHtmlReport(context, "Blood Donors Report", h, r, config.registrationNumber)
                 },
                 testTagPrefix = "export_donors"
             )
@@ -263,7 +264,7 @@ private fun AdminOverviewAndExportTab(viewModel: NgoViewModel) {
                 onExportCsv = { exportTable("Ichchashakti_Volunteers", "Volunteers", XlsxExporter.volunteersTable(volunteers), true) },
                 onPrint = {
                     val (h, r) = XlsxExporter.volunteersTable(volunteers)
-                    CardAndReceiptGenerator.printHtmlReport(context, "Volunteers Report", h, r)
+                    CardAndReceiptGenerator.printHtmlReport(context, "Volunteers Report", h, r, config.registrationNumber)
                 },
                 testTagPrefix = "export_volunteers"
             )
@@ -276,7 +277,7 @@ private fun AdminOverviewAndExportTab(viewModel: NgoViewModel) {
                 onExportCsv = { exportTable("Ichchashakti_Donations", "Donations", XlsxExporter.donationsTable(donations), true) },
                 onPrint = {
                     val (h, r) = XlsxExporter.donationsTable(donations)
-                    CardAndReceiptGenerator.printHtmlReport(context, "Donations Report", h, r)
+                    CardAndReceiptGenerator.printHtmlReport(context, "Donations Report", h, r, config.registrationNumber)
                 },
                 testTagPrefix = "export_donations"
             )
@@ -289,7 +290,7 @@ private fun AdminOverviewAndExportTab(viewModel: NgoViewModel) {
                 onExportCsv = { exportTable("Ichchashakti_BloodRequests", "Blood Requests", XlsxExporter.bloodRequestsTable(bloodReqs), true) },
                 onPrint = {
                     val (h, r) = XlsxExporter.bloodRequestsTable(bloodReqs)
-                    CardAndReceiptGenerator.printHtmlReport(context, "Blood Requests Report", h, r)
+                    CardAndReceiptGenerator.printHtmlReport(context, "Blood Requests Report", h, r, config.registrationNumber)
                 },
                 testTagPrefix = "export_blood_requests"
             )
@@ -302,7 +303,7 @@ private fun AdminOverviewAndExportTab(viewModel: NgoViewModel) {
                 onExportCsv = { exportTable("Ichchashakti_EventRegistrations", "Event Registrations", XlsxExporter.eventRegistrationsTable(eventRegs), true) },
                 onPrint = {
                     val (h, r) = XlsxExporter.eventRegistrationsTable(eventRegs)
-                    CardAndReceiptGenerator.printHtmlReport(context, "Event Registrations", h, r)
+                    CardAndReceiptGenerator.printHtmlReport(context, "Event Registrations", h, r, config.registrationNumber)
                 },
                 testTagPrefix = "export_event_regs"
             )
@@ -315,7 +316,7 @@ private fun AdminOverviewAndExportTab(viewModel: NgoViewModel) {
                 onExportCsv = { exportTable("Ichchashakti_HelpRequests", "Help Requests", XlsxExporter.helpRequestsTable(helpReqs), true) },
                 onPrint = {
                     val (h, r) = XlsxExporter.helpRequestsTable(helpReqs)
-                    CardAndReceiptGenerator.printHtmlReport(context, "Help Requests Report", h, r)
+                    CardAndReceiptGenerator.printHtmlReport(context, "Help Requests Report", h, r, config.registrationNumber)
                 },
                 testTagPrefix = "export_help_requests"
             )

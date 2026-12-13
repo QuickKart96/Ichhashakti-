@@ -65,6 +65,7 @@ import com.example.R
 import com.example.auth.normalizeToE164Phone
 import com.example.auth.sendAdminOtp
 import com.example.auth.verifyAdminOtp
+import com.example.data.model.NgoConstants
 import com.example.i18n.AppLanguage
 import com.example.i18n.t
 import com.example.ui.components.LanguageTogglePill
@@ -223,9 +224,13 @@ fun AuthScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = t("ইচ্ছাশক্তি — মোবাইল নম্বর OTP ভেরিফিকেশন", "ইচ্ছাশক্তি — Mobile Number OTP Login"),
+                        text = t(
+                            "ইচ্ছাশক্তি • রেজি. নং: ${NgoConstants.DEFAULT_REGISTRATION_NUMBER}",
+                            "ইচ্ছাশক্তি • Reg. No: ${NgoConstants.DEFAULT_REGISTRATION_NUMBER}"
+                        ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFFFFE0B2)
+                        color = Color(0xFFFFE0B2),
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }

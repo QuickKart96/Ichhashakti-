@@ -297,7 +297,8 @@ test("5. Admin-only security: anti-spoofing, QR/UPI config protection, events, a
   await assertSucceeds(
     realAdmin.collection("ngo_config").doc("main").set({
       ngoNameBn: "ইচ্ছাশক্তি",
-      ngoNameEn: "ICHCHASHAKTI",
+      ngoNameEn: "ইচ্ছাশক্তি",
+      registrationNumber: "S/2L/987654",
       upiId: "ichchashakti@sbi",
       donationQrDataUrl: "data:image/jpeg;base64,dGVzdC1xci1jb2Rl",
       updatedAt: pastDate(),

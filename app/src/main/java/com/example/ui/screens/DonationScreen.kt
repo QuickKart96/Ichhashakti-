@@ -196,9 +196,18 @@ fun DonationScreen(viewModel: NgoViewModel) {
                             Text(
                                 text = t("অফিশিয়াল অনুদান QR ও UPI", "Official NGO Donation QR & UPI"),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = EmeraldPrimary,
+                                color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold
                             )
+                            if (config.registrationNumber.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "${config.ngoNameBn} • ${t("রেজি. নং", "Reg. No")}: ${config.registrationNumber}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = SaffronSecondary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                             Spacer(Modifier.height(12.dp))
                             if (config.donationQrDataUrl.isNotBlank()) {
                                 Surface(
