@@ -7,7 +7,7 @@ const {
 } = require("@firebase/rules-unit-testing");
 
 const PROJECT_ID = "demo-no-project";
-const DATABASE_ID = "ai-studio-android-ichchash-0e0e01a3-4d9e-4762-9bea-9ce42ea1535a";
+const DATABASE_ID = "(default)";
 const ADMIN_PHONE = "+919242881123";
 
 let testEnv;
