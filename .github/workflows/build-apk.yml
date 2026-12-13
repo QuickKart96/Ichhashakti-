@@ -165,10 +165,13 @@ jobs:
           fi
 
           ASSET_NAME="${SAFE_REPO_NAME}-debug-build-${GITHUB_RUN_NUMBER}.apk"
+          LATEST_ASSET_NAME="ichchashakti-latest.apk"
           RELEASE_TMP_DIR="$(mktemp -d "${RUNNER_TEMP}/debug-apk-release-XXXXXX")"
           ASSET_PATH="${RELEASE_TMP_DIR}/${ASSET_NAME}"
+          LATEST_ASSET_PATH="${RELEASE_TMP_DIR}/${LATEST_ASSET_NAME}"
 
           cp "$SOURCE_APK" "$ASSET_PATH"
+          cp "$SOURCE_APK" "$LATEST_ASSET_PATH"
 
           if [ ! -f "$ASSET_PATH" ] || [ ! -s "$ASSET_PATH" ] || [[ "$ASSET_PATH" != *.apk ]]; then
             echo "::error::Prepared release asset validation failed for ${ASSET_PATH}."
@@ -178,9 +181,11 @@ jobs:
           {
             echo "asset_path=${ASSET_PATH}"
             echo "asset_name=${ASSET_NAME}"
+            echo "latest_asset_path=${LATEST_ASSET_PATH}"
+            echo "latest_asset_name=${LATEST_ASSET_NAME}"
           } >> "$GITHUB_OUTPUT"
 
-          echo "Prepared APK release asset: ${ASSET_NAME}"
+          echo "Prepared APK release assets: ${ASSET_NAME} and ${LATEST_ASSET_NAME}"
 
       - name: Publish APK to GitHub Releases
         id: publish_release
@@ -190,6 +195,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ASSET_PATH: ${{ steps.prepare_release_asset.outputs.asset_path }}
           ASSET_NAME: ${{ steps.prepare_release_asset.outputs.asset_name }}
+          LATEST_ASSET_PATH: ${{ steps.prepare_release_asset.outputs.latest_asset_path }}
+          LATEST_ASSET_NAME: ${{ steps.prepare_release_asset.outputs.latest_asset_name }}
         run: |
           set -euo pipefail
 
@@ -214,6 +221,7 @@ jobs:
           - **Workflow Run Attempt:** ${GITHUB_RUN_ATTEMPT}
           - **Source Commit SHA:** ${GITHUB_SHA}
           - **APK Asset:** ${ASSET_NAME}
+          - **Direct Latest Download:** ${LATEST_ASSET_NAME}
 
           **Notice:**
           - This APK is intended for testing only.
@@ -222,7 +230,7 @@ jobs:
           EOF
           )"
 
-          gh release create "$RELEASE_TAG" "$ASSET_PATH" \
+          gh release create "$RELEASE_TAG" "$ASSET_PATH" "$LATEST_ASSET_PATH" \
             --target "$GITHUB_SHA" \
             --title "$RELEASE_TITLE" \
             --notes "$RELEASE_NOTES" \
