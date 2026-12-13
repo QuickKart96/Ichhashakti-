@@ -97,6 +97,7 @@
         "registrationDate": { "type": "string" },
         "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
         "adminRemarks": { "type": "string" },
+        "editAllowed": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
@@ -315,6 +316,17 @@
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
       "required": ["donorDocId", "bloodGroup", "createdAt"]
+    },
+    "MemberEditUnlock": {
+      "title": "MemberEditUnlock",
+      "description": "Temporary Admin-issued unlock pointer keyed by normalized mobile number so a member with editAllowed=true can edit their form & photo even if their name was misspelled or they changed devices.",
+      "type": "object",
+      "properties": {
+        "memberDocId": { "type": "string" },
+        "membershipId": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["memberDocId", "membershipId", "updatedAt"]
     }
   },
   "firestore": {
@@ -337,6 +349,10 @@
     "/members/{memberId}": {
       "schema": { "$ref": "#/entities/Member" },
       "description": "Member registration records."
+    },
+    "/member_edit_unlock/{mobileId}": {
+      "schema": { "$ref": "#/entities/MemberEditUnlock" },
+      "description": "Temporary Admin-created pointer allowing edit-unlocked members to open their edit form using only their registered mobile number."
     },
     "/donations/{donationId}": {
       "schema": { "$ref": "#/entities/Donation" },

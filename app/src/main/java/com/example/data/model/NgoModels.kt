@@ -149,6 +149,7 @@ data class Member(
     val registrationDate: String = "",
     val status: String = "PENDING",
     val adminRemarks: String = "",
+    val editAllowed: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

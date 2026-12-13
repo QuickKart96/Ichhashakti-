@@ -71,6 +71,7 @@ class NgoMemberFinanceRepository(
                 "membershipCategory" to member.membershipCategory,
                 "registrationDate" to regDate,
                 "status" to "PENDING",
+                "editAllowed" to false,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
@@ -247,6 +248,160 @@ class NgoMemberFinanceRepository(
                 category = "MEMBERSHIP"
             )
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun setMemberEditAllowed(
+        member: Member,
+        allowed: Boolean
+    ): Result<Unit> {
+        val path = "members/${member.id}"
+        return try {
+            requireAdminUserId()
+            db.collection("members").document(member.id).update(
+                mapOf(
+                    "editAllowed" to allowed,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            ensureMemberLookupIndexed(member.id, member.membershipId, member.mobileNumber, member.fullName)
+            val cleanMobile = IdGenerators.normalizeMobile(member.mobileNumber)
+            if (cleanMobile.length in 10..15) {
+                runCatching {
+                    val unlockRef = db.collection("member_edit_unlock").document(cleanMobile)
+                    if (allowed) {
+                        unlockRef.set(
+                            mapOf(
+                                "memberDocId" to member.id,
+                                "membershipId" to member.membershipId,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    } else {
+                        unlockRef.delete().await()
+                    }
+                }
+            }
+            if (allowed) {
+                coreRepo.sendUserNotification(
+                    targetUserId = member.userId,
+                    title = "Form & Photo Edit Unlocked",
+                    titleBn = "ফর্ম ও ফটো এডিট করার অনুমতি খোলা হয়েছে",
+                    message = "Admin has unlocked form & photo editing for Membership ${member.membershipId}. Open Card & Receipt to update your details.",
+                    messageBn = "সদস্যপদ ${member.membershipId}-এর ফর্ম ও ফটো সংশোধনের জন্য অ্যাডমিন অনুমতি দিয়েছেন। সদস্যপদ বা কার্ড সেকশন থেকে এডিট করুন।",
+                    category = "MEMBERSHIP"
+                )
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun findEditUnlockedMemberByMobile(mobileNumber: String): Result<Member?> {
+        val cleanMobile = IdGenerators.normalizeMobile(mobileNumber)
+        if (cleanMobile.length !in 10..15) return Result.success(null)
+        val path = "member_edit_unlock/$cleanMobile"
+        return try {
+            val unlockSnap = db.collection("member_edit_unlock").document(cleanMobile).get().await()
+            if (!unlockSnap.exists()) return Result.success(null)
+            val memberDocId = unlockSnap.getString("memberDocId").orEmpty()
+            if (memberDocId.isBlank()) return Result.success(null)
+            val memberSnap = db.collection("members").document(memberDocId).get().await()
+            val member = if (memberSnap.exists()) {
+                memberSnap.toObject(Member::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            } else {
+                null
+            }
+            if (member != null && member.editAllowed) {
+                coreRepo.submissionStore.addMemberId(member.id)
+                Result.success(member)
+            } else {
+                Result.success(null)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateMemberProfile(
+        updated: Member,
+        asAdmin: Boolean
+    ): Result<Member> {
+        val path = "members/${updated.id}"
+        return try {
+            if (asAdmin) {
+                requireAdminUserId()
+            }
+            val cleanWhatsapp = IdGenerators.normalizeMobile(updated.whatsappNumber)
+            val payload = mutableMapOf<String, Any>(
+                "fullName" to updated.fullName.trim(),
+                "parentName" to updated.parentName.trim(),
+                "dob" to updated.dob.trim(),
+                "gender" to updated.gender,
+                "bloodGroup" to updated.bloodGroup.trim(),
+                "whatsappNumber" to cleanWhatsapp,
+                "email" to updated.email.trim(),
+                "fullAddress" to updated.fullAddress.trim(),
+                "village" to updated.village.trim(),
+                "postOffice" to updated.postOffice.trim(),
+                "policeStation" to updated.policeStation.trim(),
+                "district" to updated.district.trim(),
+                "state" to updated.state.trim(),
+                "pinCode" to updated.pinCode.trim(),
+                "photoMediaId" to updated.photoMediaId.trim(),
+                "membershipCategory" to updated.membershipCategory,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (!asAdmin) {
+                payload["editAllowed"] = false
+                payload["status"] = "PENDING"
+            }
+            db.collection("members").document(updated.id).update(payload).await()
+            ensureMemberLookupIndexed(
+                memberDocId = updated.id,
+                membershipId = updated.membershipId,
+                mobileNumber = updated.mobileNumber,
+                fullName = updated.fullName
+            )
+            if (!asAdmin) {
+                val cleanMobile = IdGenerators.normalizeMobile(updated.mobileNumber)
+                if (cleanMobile.length in 10..15) {
+                    runCatching {
+                        db.collection("member_edit_unlock").document(cleanMobile).delete().await()
+                    }
+                }
+            }
+            val savedMember = updated.copy(
+                fullName = updated.fullName.trim(),
+                parentName = updated.parentName.trim(),
+                dob = updated.dob.trim(),
+                bloodGroup = updated.bloodGroup.trim(),
+                whatsappNumber = cleanWhatsapp,
+                email = updated.email.trim(),
+                fullAddress = updated.fullAddress.trim(),
+                village = updated.village.trim(),
+                postOffice = updated.postOffice.trim(),
+                policeStation = updated.policeStation.trim(),
+                district = updated.district.trim(),
+                state = updated.state.trim(),
+                pinCode = updated.pinCode.trim(),
+                photoMediaId = updated.photoMediaId.trim(),
+                editAllowed = if (asAdmin) updated.editAllowed else false,
+                status = if (asAdmin) updated.status else "PENDING"
+            )
+            Result.success(savedMember)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

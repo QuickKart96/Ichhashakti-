@@ -26,7 +26,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -62,10 +65,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.HelpRequest
 import com.example.data.model.IdGenerators
+import com.example.data.model.Member
 import com.example.data.model.UiState
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.t
 import com.example.i18n.tr
+import com.example.ui.components.MemberEditDialog
 import com.example.ui.components.RemoteMediaImage
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.BloodCrimson
@@ -93,6 +98,7 @@ fun AdminMembersTab(viewModel: NgoViewModel) {
 
     var search by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf("ALL") }
+    var editingMember by remember { mutableStateOf<Member?>(null) }
 
     val filtered = remember(members, search, statusFilter) {
         members.filter { m ->
@@ -138,7 +144,33 @@ fun AdminMembersTab(viewModel: NgoViewModel) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(m.membershipId, fontWeight = FontWeight.Bold, color = EmeraldPrimary)
-                        StatusBadge(m.status)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (m.editAllowed) {
+                                Surface(
+                                    color = SaffronSecondary.copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(1.dp, SaffronSecondary.copy(alpha = 0.55f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(Icons.Filled.LockOpen, contentDescription = null, tint = SaffronSecondary, modifier = Modifier.size(12.dp))
+                                        Text(
+                                            text = t("এডিট খোলা", "Edit Open"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SaffronSecondary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                            StatusBadge(m.status)
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -257,9 +289,70 @@ fun AdminMembersTab(viewModel: NgoViewModel) {
                             }
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                val nextAllowed = !m.editAllowed
+                                scope.launch {
+                                    viewModel.memberFinanceRepo.setMemberEditAllowed(m, nextAllowed)
+                                        .onSuccess {
+                                            val msg = if (nextAllowed) {
+                                                tr(lang, "সদস্যের জন্য এডিট অপশন খোলা হয়েছে! এখন সদস্য মোবাইল নম্বর দিয়ে ফর্ম ও ফটো ঠিক করতে পারবেন।", "Edit unlocked! Member can now edit their form & photo.")
+                                            } else {
+                                                tr(lang, "এডিট অপশন বন্ধ করা হয়েছে।", "Edit option locked.")
+                                            }
+                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                        }
+                                        .onFailure { err ->
+                                            val msg = if (err.localizedMessage?.contains("PERMISSION_DENIED", true) == true) {
+                                                tr(lang, "Firebase Console → Firestore Rules-এ নতুন রুলস Publish করুন!", "Please publish updated Firestore Rules in Firebase Console!")
+                                            } else {
+                                                err.localizedMessage ?: "Failed"
+                                            }
+                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                        }
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1.1f).testTag("toggle_edit_member_${m.id}")
+                        ) {
+                            Icon(
+                                imageVector = if (m.editAllowed) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = if (m.editAllowed) SaffronSecondary else EmeraldPrimary
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (m.editAllowed) t("এডিট বন্ধ করুন", "Lock Edit") else t("এডিট খুলুন", "Allow Edit"),
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { editingMember = m },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(0.9f).testTag("admin_edit_member_${m.id}")
+                        ) {
+                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp), tint = EmeraldPrimary)
+                            Spacer(Modifier.width(4.dp))
+                            Text(t("সংশোধন", "Edit"), maxLines = 1)
+                        }
+                    }
                 }
             }
         }
+    }
+
+    val targetEdit = editingMember
+    if (targetEdit != null) {
+        MemberEditDialog(
+            member = targetEdit,
+            viewModel = viewModel,
+            asAdmin = true,
+            onDismiss = { editingMember = null },
+            onSaved = { editingMember = null }
+        )
     }
 }
 

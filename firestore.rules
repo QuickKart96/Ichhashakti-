@@ -109,6 +109,12 @@ service cloud.firestore {
              isValidTimestamp(data.createdAt);
     }
 
+    function isValidMemberEditUnlock(data) {
+      return isUnguessableId(data.memberDocId) &&
+             data.membershipId is string && data.membershipId.size() >= 4 && data.membershipId.size() <= 40 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
     function isValidDonationLookup(data) {
       return data.donationIds is list &&
              data.donationIds.size() >= 1 &&
@@ -130,7 +136,7 @@ service cloud.firestore {
              data.parentName is string && data.parentName.size() >= 2 && data.parentName.size() <= 120 &&
              data.dob is string && data.dob.size() >= 4 && data.dob.size() <= 30 &&
              data.gender in ['MALE', 'FEMALE', 'OTHER'] &&
-             (!('bloodGroup' in data) || data.bloodGroup in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']) &&
+             (!('bloodGroup' in data) || data.bloodGroup == '' || data.bloodGroup in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']) &&
              data.mobileNumber is string && data.mobileNumber.size() >= 10 && data.mobileNumber.size() <= 15 &&
              data.whatsappNumber is string && data.whatsappNumber.size() >= 10 && data.whatsappNumber.size() <= 15 &&
              optString(data, 'email', 160) &&
@@ -146,6 +152,7 @@ service cloud.firestore {
              data.registrationDate is string && data.registrationDate.size() >= 4 && data.registrationDate.size() <= 30 &&
              data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
              optString(data, 'adminRemarks', 400) &&
+             (!('editAllowed' in data) || data.editAllowed is bool) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -363,6 +370,20 @@ service cloud.firestore {
       allow delete: if isAdmin() && isLookupHash(lookupKey);
     }
 
+    match /member_edit_unlock/{mobileId} {
+      allow get: if isAdmin() || mobileId.matches('^[0-9]{10,15}$');
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && mobileId.matches('^[0-9]{10,15}$') &&
+                               incoming().keys().hasAll(['memberDocId', 'membershipId', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['memberDocId', 'membershipId', 'updatedAt']) &&
+                               isValidMemberEditUnlock(incoming());
+      allow delete: if isAdmin() || (
+                       mobileId.matches('^[0-9]{10,15}$') &&
+                       exists(/databases/$(database)/documents/members/$(existing().memberDocId)) &&
+                       get(/databases/$(database)/documents/members/$(existing().memberDocId)).data.get('editAllowed', false) == false
+                     );
+    }
+
     match /donation_lookup/{lookupKey} {
       allow get: if isAdmin() || isLookupHash(lookupKey);
       allow list: if false;
@@ -394,14 +415,23 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isUnguessableId(memberId) &&
                        incoming().status == 'PENDING' &&
+                       (!('editAllowed' in incoming()) || incoming().editAllowed == false) &&
                        incoming().keys().hasAll(['userId', 'membershipId', 'fullName', 'parentName', 'dob', 'gender', 'mobileNumber', 'whatsappNumber', 'fullAddress', 'village', 'postOffice', 'policeStation', 'district', 'state', 'pinCode', 'membershipCategory', 'registrationDate', 'status', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'membershipId', 'fullName', 'parentName', 'dob', 'gender', 'bloodGroup', 'mobileNumber', 'whatsappNumber', 'email', 'fullAddress', 'village', 'postOffice', 'policeStation', 'district', 'state', 'pinCode', 'photoMediaId', 'membershipCategory', 'registrationDate', 'status', 'adminRemarks', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'membershipId', 'fullName', 'parentName', 'dob', 'gender', 'bloodGroup', 'mobileNumber', 'whatsappNumber', 'email', 'fullAddress', 'village', 'postOffice', 'policeStation', 'district', 'state', 'pinCode', 'photoMediaId', 'membershipCategory', 'registrationDate', 'status', 'adminRemarks', 'editAllowed', 'createdAt', 'updatedAt']) &&
                        isValidMember(incoming());
-      allow update: if isAdmin() && isValidId(memberId) && isValidMember(incoming()) &&
+      allow update: if isValidId(memberId) && isValidMember(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().membershipId == existing().membershipId &&
-                       incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminRemarks', 'membershipCategory', 'bloodGroup', 'updatedAt']);
+                       incoming().mobileNumber == existing().mobileNumber &&
+                       incoming().registrationDate == existing().registrationDate &&
+                       incoming().createdAt == existing().createdAt && (
+                       (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminRemarks', 'membershipCategory', 'bloodGroup', 'editAllowed', 'fullName', 'parentName', 'dob', 'gender', 'whatsappNumber', 'email', 'fullAddress', 'village', 'postOffice', 'policeStation', 'district', 'state', 'pinCode', 'photoMediaId', 'updatedAt'])) ||
+                       (isUnguessableId(memberId) &&
+                        existing().get('editAllowed', false) == true &&
+                        incoming().editAllowed == false &&
+                        incoming().status == 'PENDING' &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'parentName', 'dob', 'gender', 'bloodGroup', 'whatsappNumber', 'email', 'fullAddress', 'village', 'postOffice', 'policeStation', 'district', 'state', 'pinCode', 'photoMediaId', 'membershipCategory', 'editAllowed', 'status', 'updatedAt']))
+                     );
       allow delete: if isAdmin() && isValidId(memberId);
     }
 

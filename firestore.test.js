@@ -148,6 +148,59 @@ test("2. Public member registration without sign-in, duplicate mobile lock, and 
     })
   );
   await assertSucceeds(pub.collection("members").doc(docId).get());
+
+  // Public visitor CANNOT edit profile or enable editAllowed when editAllowed is false
+  await assertFails(
+    pub.collection("members").doc(docId).update({ editAllowed: true, updatedAt: pastDate() })
+  );
+  await assertFails(
+    pub.collection("members").doc(docId).update({ fullName: "Hacked Name", updatedAt: pastDate() })
+  );
+
+  // Public visitor CANNOT create member_edit_unlock
+  await assertFails(
+    pub.collection("member_edit_unlock").doc("9876543210").set({
+      memberDocId: docId,
+      membershipId: "ICH-MEM-2026-1001",
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Admin unlocks editing for the member + creates mobile edit pointer; member can read pointer, update form/photo once (resetting editAllowed=false & status=PENDING), and clean up pointer
+  await assertSucceeds(
+    admin.collection("members").doc(docId).update({ editAllowed: true, updatedAt: pastDate() })
+  );
+  await assertSucceeds(
+    admin.collection("member_edit_unlock").doc("9876543210").set({
+      memberDocId: docId,
+      membershipId: "ICH-MEM-2026-1001",
+      updatedAt: pastDate(),
+    })
+  );
+  await assertSucceeds(pub.collection("member_edit_unlock").doc("9876543210").get());
+  // Cannot delete unlock pointer while editAllowed is still true (unless Admin)
+  await assertFails(pub.collection("member_edit_unlock").doc("9876543210").delete());
+
+  await assertSucceeds(
+    pub.collection("members").doc(docId).update({
+      fullName: "Arjun K. Das",
+      photoMediaId: "newPhotoAutoId12345678",
+      editAllowed: false,
+      status: "PENDING",
+      updatedAt: pastDate(),
+    })
+  );
+  // Once editAllowed is false, public client can clean up the expired unlock pointer
+  await assertSucceeds(pub.collection("member_edit_unlock").doc("9876543210").delete());
+  // Second edit fails because editAllowed reset to false
+  await assertFails(
+    pub.collection("members").doc(docId).update({
+      fullName: "Another Edit",
+      editAllowed: false,
+      status: "PENDING",
+      updatedAt: pastDate(),
+    })
+  );
 });
 
 test("3. Public donation + private screenshot upload and Admin-only verification", async () => {

@@ -27,6 +27,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Bloodtype
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,6 +70,8 @@ import com.example.i18n.t
 import com.example.i18n.tr
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.GradientBannerCard
+import com.example.ui.components.MemberEditDialog
+import com.example.ui.components.MobileEditUnlockCard
 import com.example.ui.components.PhotoPickerCard
 import com.example.ui.components.RemoteMediaImage
 import com.example.ui.components.StatusBadge
@@ -126,6 +130,8 @@ fun MemberScreen(viewModel: NgoViewModel) {
     var lookupError by remember { mutableStateOf<String?>(null) }
     var lookupFoundMember by remember { mutableStateOf<Member?>(null) }
     var lookupNotFound by remember { mutableStateOf(false) }
+    var directEditMember by remember { mutableStateOf<Member?>(null) }
+    val unlockedLocalMembers = remember(myMembers) { myMembers.filter { it.editAllowed } }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -179,6 +185,60 @@ fun MemberScreen(viewModel: NgoViewModel) {
                             "সদস্যপদ আইডি স্বয়ংক্রিয়ভাবে তৈরি হবে এবং ডিজিটাল কার্ড ডাউনলোড করা যাবে।",
                             "Unique Membership ID is generated automatically with downloadable digital ID card."
                         )
+                    )
+                }
+
+                if (unlockedLocalMembers.isNotEmpty()) {
+                    item {
+                        val editable = unlockedLocalMembers.first()
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = EmeraldPrimary.copy(alpha = 0.10f)),
+                            border = BorderStroke(1.5.dp, EmeraldPrimary),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(Icons.Filled.LockOpen, contentDescription = null, tint = EmeraldPrimary)
+                                    Text(
+                                        text = t("অ্যাডমিন আপনার ফর্ম ও ফটো এডিট খুলে দিয়েছেন!", "Admin unlocked your Form & Photo Edit!"),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = EmeraldPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Text(
+                                    text = "${editable.fullName} (${editable.membershipId})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Button(
+                                    onClick = { directEditMember = editable },
+                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("member_tab0_edit_now_button")
+                                ) {
+                                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(t("তথ্য ও ফটো সংশোধন করুন", "Edit Form & Photo"))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    MobileEditUnlockCard(
+                        viewModel = viewModel,
+                        onEditableMemberFound = { editable ->
+                            directEditMember = editable
+                        }
                     )
                 }
 
@@ -453,15 +513,27 @@ fun MemberScreen(viewModel: NgoViewModel) {
                                     district = ""; pinCode = ""; photoBase64Body = null; photoPreviewDataUrl = null
                                     selectedTab = 1
                                 }.onFailure { err ->
-                                    isErrorFeedback = true
-                                    formFeedback = if (err is DuplicateMobileException) {
-                                        tr(
-                                            lang,
-                                            "এই মোবাইল নম্বর দিয়ে আগেই সদস্য নিবন্ধন করা হয়েছে।",
-                                            "A member is already registered with this mobile number."
-                                        )
+                                    if (err is DuplicateMobileException) {
+                                        val editable = viewModel.findEditableMemberByMobile(mobile).getOrNull()
+                                        if (editable != null) {
+                                            isErrorFeedback = false
+                                            formFeedback = tr(
+                                                lang,
+                                                "অ্যাডমিন এই মোবাইল নম্বরের জন্য এডিট অপশন খুলে দিয়েছেন — এডিট ফর্ম খোলা হচ্ছে।",
+                                                "Admin unlocked editing for this mobile number — opening edit form."
+                                            )
+                                            directEditMember = editable
+                                        } else {
+                                            isErrorFeedback = true
+                                            formFeedback = tr(
+                                                lang,
+                                                "এই মোবাইল নম্বর দিয়ে আগেই সদস্য নিবন্ধন করা হয়েছে। ভুল তথ্য ঠিক করতে অ্যাডমিনকে এডিট অপশন খুলতে বলুন।",
+                                                "A member is already registered with this mobile number. Ask Admin to unlock Edit to update details."
+                                            )
+                                        }
                                     } else {
-                                        err.localizedMessage ?: "Registration failed"
+                                        isErrorFeedback = true
+                                        formFeedback = err.localizedMessage ?: "Registration failed"
                                     }
                                 }
                             }
@@ -487,8 +559,11 @@ fun MemberScreen(viewModel: NgoViewModel) {
             }
         } else {
             val displayMembers = remember(myMembers, lookupFoundMember) {
+                val liveById = myMembers.associateBy { it.id }
                 val list = mutableListOf<Member>()
-                lookupFoundMember?.let { list += it }
+                lookupFoundMember?.let { found ->
+                    list += (liveById[found.id] ?: found)
+                }
                 myMembers.forEach { m -> if (list.none { it.id == m.id }) list += m }
                 list
             }
@@ -577,11 +652,31 @@ fun MemberScreen(viewModel: NgoViewModel) {
                         MemberDownloadPreviewCard(
                             member = member,
                             config = config,
-                            viewModel = viewModel
+                            viewModel = viewModel,
+                            onMemberUpdated = { updated ->
+                                if (lookupFoundMember?.id == updated.id) {
+                                    lookupFoundMember = updated
+                                }
+                            }
                         )
                     }
                 }
             }
         }
+    }
+
+    val editingTarget = directEditMember
+    if (editingTarget != null) {
+        MemberEditDialog(
+            member = editingTarget,
+            viewModel = viewModel,
+            asAdmin = false,
+            onDismiss = { directEditMember = null },
+            onSaved = { updated ->
+                directEditMember = null
+                lookupFoundMember = updated
+                selectedTab = 1
+            }
+        )
     }
 }

@@ -155,19 +155,33 @@ class NgoViewModel(
     ) { memState, donState, volState, helpState, readIds ->
         val derived = mutableListOf<UserNotification>()
         ((memState as? UiState.Success)?.data ?: emptyList())
-            .filter { it.status != "PENDING" }
             .forEach { m ->
-                val nid = "local_mem_${m.id}_${m.status}"
-                derived += UserNotification(
-                    id = nid,
-                    title = "Membership ${m.status}",
-                    titleBn = if (m.status == "APPROVED") "সদস্যপদ অনুমোদিত হয়েছে" else "সদস্যপদ আপডেট (${m.status})",
-                    message = "Membership ID ${m.membershipId}: ${m.status}. ${m.adminRemarks}".trim(),
-                    messageBn = "সদস্যপদ আইডি ${m.membershipId}: ${m.status}। ${m.adminRemarks}".trim(),
-                    category = "MEMBERSHIP",
-                    read = nid in readIds,
-                    createdAt = m.updatedAt ?: m.createdAt
-                )
+                if (m.status != "PENDING") {
+                    val nid = "local_mem_${m.id}_${m.status}"
+                    derived += UserNotification(
+                        id = nid,
+                        title = "Membership ${m.status}",
+                        titleBn = if (m.status == "APPROVED") "সদস্যপদ অনুমোদিত হয়েছে" else "সদস্যপদ আপডেট (${m.status})",
+                        message = "Membership ID ${m.membershipId}: ${m.status}. ${m.adminRemarks}".trim(),
+                        messageBn = "সদস্যপদ আইডি ${m.membershipId}: ${m.status}। ${m.adminRemarks}".trim(),
+                        category = "MEMBERSHIP",
+                        read = nid in readIds,
+                        createdAt = m.updatedAt ?: m.createdAt
+                    )
+                }
+                if (m.editAllowed) {
+                    val editNid = "local_mem_edit_${m.id}"
+                    derived += UserNotification(
+                        id = editNid,
+                        title = "Form & Photo Edit Unlocked",
+                        titleBn = "ফর্ম ও ফটো এডিট করার অনুমতি খোলা হয়েছে",
+                        message = "Admin unlocked form & photo editing for Membership ${m.membershipId}.",
+                        messageBn = "সদস্যপদ ${m.membershipId}-এর ফর্ম ও ফটো সংশোধনের অনুমতি অ্যাডমিন খুলে দিয়েছেন।",
+                        category = "MEMBERSHIP",
+                        read = editNid in readIds,
+                        createdAt = m.updatedAt ?: m.createdAt
+                    )
+                }
             }
         ((donState as? UiState.Success)?.data ?: emptyList())
             .filter { it.status != "PENDING" }
@@ -438,7 +452,13 @@ class NgoViewModel(
             null
         }
 
-        val resolvedMember = cloudMember ?: localMember ?: adminMember
+        val unlockedFallbackMember = if (cloudMember == null && localMember == null) {
+            memberFinanceRepo.findEditUnlockedMemberByMobile(cleanMobile).getOrNull()
+        } else {
+            null
+        }
+
+        val resolvedMember = cloudMember ?: localMember ?: unlockedFallbackMember ?: adminMember
         val resolvedDonations = (cloudDonations + localDonations + adminDonations)
             .distinctBy { it.id }
             .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
@@ -450,5 +470,32 @@ class NgoViewModel(
             bloodDonor = resolvedBloodDonor,
             cloudError = if (resolvedMember == null && resolvedDonations.isEmpty() && resolvedBloodDonor == null) cloudError else null
         )
+    }
+
+    /**
+     * Finds a member whose form & photo editing has been unlocked by Admin (`editAllowed == true`)
+     * using ONLY their 10-digit registered mobile number (works even if their name was misspelled
+     * or they are using a different device).
+     */
+    suspend fun findEditableMemberByMobile(mobileNumber: String): Result<Member?> {
+        val cleanMobile = IdGenerators.normalizeMobile(mobileNumber)
+        if (cleanMobile.length !in 10..15) return Result.success(null)
+
+        // 1. Check live device-tracked members first (fresh read from Firestore)
+        val savedIds = runCatching { coreRepo.submissionStore.memberIds.first() }.getOrDefault(emptySet())
+        val freshLocal = memberFinanceRepo.getMembersByIdsOnce(savedIds)
+        val localEditable = (freshLocal + (myMembers.value as? UiState.Success)?.data.orEmpty() + allMembers.value)
+            .distinctBy { it.id }
+            .firstOrNull { IdGenerators.normalizeMobile(it.mobileNumber) == cleanMobile && it.editAllowed }
+        if (localEditable != null) {
+            return Result.success(localEditable)
+        }
+
+        // 2. Check Admin-created member_edit_unlock/{mobile} pointer (cross-device & typo-proof)
+        val cloudRes = memberFinanceRepo.findEditUnlockedMemberByMobile(cleanMobile)
+        cloudRes.getOrNull()?.let { return Result.success(it) }
+        if (cloudRes.isFailure) return cloudRes
+
+        return Result.success(null)
     }
 }

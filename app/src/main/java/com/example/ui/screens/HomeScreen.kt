@@ -27,9 +27,11 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Handshake
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SupportAgent
@@ -51,6 +53,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.IdGenerators
+import com.example.data.model.Member
 import com.example.data.model.UiState
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppLanguage
@@ -75,6 +81,7 @@ import com.example.i18n.eventCategoryLabel
 import com.example.i18n.t
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.LanguageTogglePill
+import com.example.ui.components.MemberEditDialog
 import com.example.ui.components.NgoLogoAvatar
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TricolorAccentBar
@@ -110,10 +117,13 @@ fun HomeScreen(
     val announcementsState by viewModel.announcements.collectAsStateWithLifecycle()
     val eventsState by viewModel.events.collectAsStateWithLifecycle()
     val userNotifsState by viewModel.userNotifications.collectAsStateWithLifecycle()
+    val myMembersState by viewModel.myMembers.collectAsStateWithLifecycle()
 
     val announcements = (announcementsState as? UiState.Success)?.data ?: emptyList()
     val upcomingEvents = ((eventsState as? UiState.Success)?.data ?: emptyList()).filter { it.status == "UPCOMING" }
     val unreadNotifs = ((userNotifsState as? UiState.Success)?.data ?: emptyList()).count { !it.read }
+    val editableMember = ((myMembersState as? UiState.Success)?.data ?: emptyList()).firstOrNull { it.editAllowed }
+    var homeEditTarget by remember { mutableStateOf<Member?>(null) }
     val inrFormat = NumberFormat.getNumberInstance(Locale("en", "IN"))
 
     LazyColumn(
@@ -203,6 +213,53 @@ fun HomeScreen(
                             contentDescription = t("সেটিংস", "Settings"),
                             tint = EmeraldPrimary
                         )
+                    }
+                }
+            }
+        }
+
+        if (editableMember != null) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = EmeraldPrimary.copy(alpha = 0.10f)),
+                    border = BorderStroke(1.5.dp, EmeraldPrimary),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.LockOpen, contentDescription = null, tint = EmeraldPrimary)
+                            Text(
+                                text = t("অ্যাডমিন আপনার ফর্ম ও ফটো এডিট খুলে দিয়েছেন", "Admin Unlocked Your Form & Photo Edit"),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = EmeraldPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = t(
+                                "${editableMember.fullName} (${editableMember.membershipId}) — এখনই আপনার ভুল তথ্য বা ছবি সংশোধন করে সংরক্ষণ করুন।",
+                                "${editableMember.fullName} (${editableMember.membershipId}) — update your photo or registration details right now."
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Button(
+                            onClick = { homeEditTarget = editableMember },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("home_edit_member_button")
+                        ) {
+                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(t("এখনই ফর্ম ও ফটো সংশোধন করুন", "Edit Form & Photo Now"))
+                        }
                     }
                 }
             }
@@ -749,6 +806,17 @@ fun HomeScreen(
             }
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    val targetEdit = homeEditTarget
+    if (targetEdit != null) {
+        MemberEditDialog(
+            member = targetEdit,
+            viewModel = viewModel,
+            asAdmin = false,
+            onDismiss = { homeEditTarget = null },
+            onSaved = { homeEditTarget = null }
+        )
     }
 }
 

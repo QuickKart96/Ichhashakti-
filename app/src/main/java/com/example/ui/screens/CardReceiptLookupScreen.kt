@@ -26,7 +26,9 @@ import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bloodtype
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Search
@@ -79,6 +81,8 @@ import com.example.i18n.t
 import com.example.i18n.tr
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.GradientBannerCard
+import com.example.ui.components.MemberEditDialog
+import com.example.ui.components.MobileEditUnlockCard
 import com.example.ui.components.RemoteMediaImage
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.BloodCrimson
@@ -109,6 +113,7 @@ fun CardReceiptLookupScreen(
     var validationError by remember { mutableStateOf<String?>(null) }
     var hasSearched by remember { mutableStateOf(false) }
     var lookupResult by remember { mutableStateOf<CardReceiptLookupResult?>(null) }
+    var directEditMember by remember { mutableStateOf<Member?>(null) }
 
     Scaffold(
         topBar = {
@@ -190,6 +195,15 @@ fun CardReceiptLookupScreen(
                 )
             }
 
+            item {
+                MobileEditUnlockCard(
+                    viewModel = viewModel,
+                    onEditableMemberFound = { editable ->
+                        directEditMember = editable
+                    }
+                )
+            }
+
             val result = lookupResult
             if (hasSearched && result != null) {
                 if (result.member == null && result.donations.isEmpty() && result.bloodDonor == null) {
@@ -225,7 +239,10 @@ fun CardReceiptLookupScreen(
                             MemberDownloadPreviewCard(
                                 member = member,
                                 config = config,
-                                viewModel = viewModel
+                                viewModel = viewModel,
+                                onMemberUpdated = { updated ->
+                                    lookupResult = result.copy(member = updated)
+                                }
                             )
                         }
                     }
@@ -266,6 +283,21 @@ fun CardReceiptLookupScreen(
                 }
             }
         }
+    }
+
+    val targetEdit = directEditMember
+    if (targetEdit != null) {
+        MemberEditDialog(
+            member = targetEdit,
+            viewModel = viewModel,
+            asAdmin = false,
+            onDismiss = { directEditMember = null },
+            onSaved = { updated ->
+                directEditMember = null
+                lookupResult = (lookupResult ?: CardReceiptLookupResult()).copy(member = updated)
+                hasSearched = true
+            }
+        )
     }
 }
 
@@ -355,12 +387,14 @@ fun MobileNameLookupFormCard(
 fun MemberDownloadPreviewCard(
     member: Member,
     config: NgoConfig,
-    viewModel: NgoViewModel
+    viewModel: NgoViewModel,
+    onMemberUpdated: (Member) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val scope = rememberCoroutineScope()
     var isBusy by remember { mutableStateOf(false) }
+    var showEditDialog by remember(member.id) { mutableStateOf(false) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -481,6 +515,67 @@ fun MemberDownloadPreviewCard(
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(10.dp)
                     )
+                }
+            }
+
+            if (member.editAllowed) {
+                Spacer(Modifier.height(12.dp))
+                Surface(
+                    color = EmeraldPrimary.copy(alpha = 0.09f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.LockOpen,
+                                contentDescription = null,
+                                tint = EmeraldPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = t(
+                                    "অ্যাডমিন আপনার ফর্ম ও ফটো সংশোধনের অনুমতি দিয়েছেন",
+                                    "Admin unlocked Form & Photo Editing"
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = EmeraldPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = t(
+                                "ভুল তথ্য বা ছবি ঠিক করে সেভ করুন — নতুন করে অ্যাপ ডাউনলোড বা পুনরায় রেজিস্ট্রেশন করতে হবে না।",
+                                "Update your photo or registration details right here — no need to reinstall or re-register."
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Button(
+                            onClick = { showEditDialog = true },
+                            enabled = !isBusy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("open_member_edit_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EmeraldPrimary,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(t("তথ্য ও ফটো সংশোধন করুন", "Edit Form & Photo"), maxLines = 1)
+                        }
+                    }
                 }
             }
 
@@ -646,6 +741,19 @@ fun MemberDownloadPreviewCard(
                 )
             }
         }
+    }
+
+    if (showEditDialog) {
+        MemberEditDialog(
+            member = member,
+            viewModel = viewModel,
+            asAdmin = false,
+            onDismiss = { showEditDialog = false },
+            onSaved = { updated ->
+                showEditDialog = false
+                onMemberUpdated(updated)
+            }
+        )
     }
 }
 
