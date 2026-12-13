@@ -56,6 +56,7 @@ class NgoMemberFinanceRepository(
                 "parentName" to member.parentName.trim(),
                 "dob" to member.dob.trim(),
                 "gender" to member.gender,
+                "bloodGroup" to member.bloodGroup.trim().ifEmpty { null },
                 "mobileNumber" to cleanMobile,
                 "whatsappNumber" to cleanWhatsapp,
                 "email" to member.email.trim().ifEmpty { null },
@@ -100,6 +101,7 @@ class NgoMemberFinanceRepository(
                     id = memberDocRef.id,
                     userId = actorId,
                     membershipId = membershipId,
+                    bloodGroup = member.bloodGroup.trim(),
                     mobileNumber = cleanMobile,
                     whatsappNumber = cleanWhatsapp,
                     registrationDate = regDate,
@@ -541,16 +543,114 @@ class NgoMemberFinanceRepository(
                 "lastDonationDate" to donor.lastDonationDate.trim().ifEmpty { null },
                 "available" to donor.available,
                 "consentToShare" to donor.consentToShare,
+                "status" to "PENDING",
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
             docRef.set(payload).await()
+            ensureBloodDonorLookupIndexed(
+                donorDocId = docRef.id,
+                bloodGroup = donor.bloodGroup,
+                mobileNumber = cleanMobile,
+                donorName = donor.donorName
+            )
             coreRepo.submissionStore.addBloodDonorId(docRef.id)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun ensureBloodDonorLookupIndexed(
+        donorDocId: String,
+        bloodGroup: String,
+        mobileNumber: String,
+        donorName: String
+    ) {
+        if (donorDocId.isBlank() || bloodGroup.isBlank() || mobileNumber.isBlank() || donorName.isBlank()) return
+        runCatching {
+            val cleanMobile = IdGenerators.normalizeMobile(mobileNumber)
+            val lookupKey = IdGenerators.computeLookupKey(cleanMobile, donorName)
+            val docRef = db.collection("blood_donor_lookup").document(lookupKey)
+            if (!docRef.get().await().exists()) {
+                docRef.set(
+                    mapOf(
+                        "donorDocId" to donorDocId,
+                        "bloodGroup" to bloodGroup,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+        }
+    }
+
+    suspend fun getBloodDonorsByIdsOnce(ids: Set<String>): List<BloodDonor> {
+        if (ids.isEmpty()) return emptyList()
+        val results = mutableListOf<BloodDonor>()
+        for (id in ids) {
+            runCatching {
+                val snap = db.collection("blood_donors").document(id).get().await()
+                if (snap.exists()) {
+                    snap.toObject(BloodDonor::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        ?.let { results += it }
+                }
+            }
+        }
+        return results.sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+    }
+
+    suspend fun findBloodDonorByMobileAndName(mobileNumber: String, donorName: String): Result<BloodDonor?> {
+        val lookupKey = IdGenerators.computeLookupKey(mobileNumber, donorName)
+        val path = "blood_donor_lookup/$lookupKey"
+        return try {
+            val lookupSnap = db.collection("blood_donor_lookup").document(lookupKey).get().await()
+            if (!lookupSnap.exists()) return Result.success(null)
+            val donorDocId = lookupSnap.getString("donorDocId").orEmpty()
+            if (donorDocId.isBlank()) return Result.success(null)
+            val donorSnap = db.collection("blood_donors").document(donorDocId).get().await()
+            if (!donorSnap.exists()) return Result.success(null)
+            val donor = donorSnap.toObject(BloodDonor::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            if (donor != null) {
+                coreRepo.submissionStore.addBloodDonorId(donor.id)
+            }
+            Result.success(donor)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun findBloodDonorAsAdminByMobileAndName(mobileNumber: String, donorName: String): Result<BloodDonor?> {
+        val cleanMobile = IdGenerators.normalizeMobile(mobileNumber)
+        val cleanName = IdGenerators.normalizeNameForLookup(donorName)
+        val path = "blood_donors"
+        return try {
+            requireAdminUserId()
+            val snap = db.collection("blood_donors")
+                .whereEqualTo("mobileNumber", cleanMobile)
+                .get()
+                .await()
+            val candidates = snap.toObjects(BloodDonor::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            val matched = candidates.firstOrNull {
+                IdGenerators.normalizeNameForLookup(it.donorName) == cleanName
+            } ?: candidates.firstOrNull {
+                val n = IdGenerators.normalizeNameForLookup(it.donorName)
+                n.contains(cleanName) || cleanName.contains(n)
+            }
+            if (matched != null) {
+                coreRepo.submissionStore.addBloodDonorId(matched.id)
+                ensureBloodDonorLookupIndexed(matched.id, matched.bloodGroup, matched.mobileNumber, matched.donorName)
+            }
+            Result.success(matched)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
             Result.failure(e)
         }
     }
@@ -597,6 +697,34 @@ class NgoMemberFinanceRepository(
                 snap.toObjects(BloodDonor::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                     .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
             }
+
+    suspend fun updateBloodDonorStatus(donor: BloodDonor, newStatus: String): Result<Unit> {
+        val path = "blood_donors/${donor.id}"
+        return try {
+            requireAdminUserId()
+            db.collection("blood_donors").document(donor.id).update(
+                mapOf(
+                    "status" to newStatus,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            ensureBloodDonorLookupIndexed(donor.id, donor.bloodGroup, donor.mobileNumber, donor.donorName)
+            coreRepo.sendUserNotification(
+                targetUserId = donor.userId,
+                title = "Blood Donor $newStatus",
+                titleBn = if (newStatus == "APPROVED") "রক্তদাতা অনুমোদিত হয়েছে" else "রক্তদাতা আপডেট ($newStatus)",
+                message = "Your blood donor registration (${donor.bloodGroup}) is now $newStatus.",
+                messageBn = "আপনার রক্তদাতা নিবন্ধন (${donor.bloodGroup}) — স্ট্যাটাস: $newStatus।",
+                category = "BLOOD_ALERT"
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
 
     suspend fun deleteBloodDonor(donorId: String): Result<Unit> {
         val path = "blood_donors/$donorId"

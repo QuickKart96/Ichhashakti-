@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Bloodtype
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.Button
@@ -70,6 +71,7 @@ import com.example.ui.components.GradientBannerCard
 import com.example.ui.components.PhotoPickerCard
 import com.example.ui.components.RemoteMediaImage
 import com.example.ui.components.StatusBadge
+import com.example.ui.theme.BloodCrimson
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.SaffronSecondary
 import com.example.ui.viewmodel.NgoViewModel
@@ -96,6 +98,7 @@ fun MemberScreen(viewModel: NgoViewModel) {
     var parentName by remember { mutableStateOf("") }
     var dob by remember { mutableStateOf("") }
     var gender by remember { mutableStateOf("MALE") }
+    var bloodGroup by remember { mutableStateOf("") }
     var mobile by remember { mutableStateOf("") }
     var whatsapp by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
@@ -239,6 +242,25 @@ fun MemberScreen(viewModel: NgoViewModel) {
                     }
                 }
                 item {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Filled.Bloodtype, contentDescription = null, tint = BloodCrimson, modifier = Modifier.size(18.dp))
+                        Text(
+                            t("রক্তের গ্রুপ (আইডি কার্ডে প্রদর্শিত হবে)", "Blood Group (Shown on ID Card)"),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NgoConstants.BLOOD_GROUPS.forEach { bg ->
+                            FilterChip(
+                                selected = bloodGroup == bg,
+                                onClick = { bloodGroup = if (bloodGroup == bg) "" else bg },
+                                label = { Text(bg, fontWeight = FontWeight.SemiBold) },
+                                modifier = Modifier.testTag("member_blood_group_$bg")
+                            )
+                        }
+                    }
+                }
+                item {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
                             value = mobile,
@@ -370,7 +392,7 @@ fun MemberScreen(viewModel: NgoViewModel) {
                         onClick = {
                             val validationError = FormValidators.validateMemberForm(
                                 fullName, parentName, dob, gender, mobile, whatsapp, email,
-                                fullAddress, village, postOffice, policeStation, district, state, pinCode, category, lang
+                                fullAddress, village, postOffice, policeStation, district, state, pinCode, category, lang, bloodGroup
                             )
                             if (validationError != null) {
                                 formFeedback = validationError
@@ -403,6 +425,7 @@ fun MemberScreen(viewModel: NgoViewModel) {
                                         parentName = parentName,
                                         dob = dob,
                                         gender = gender,
+                                        bloodGroup = bloodGroup,
                                         mobileNumber = mobile,
                                         whatsappNumber = whatsapp,
                                         email = email,
@@ -422,10 +445,10 @@ fun MemberScreen(viewModel: NgoViewModel) {
                                     isErrorFeedback = false
                                     formFeedback = tr(
                                         lang,
-                                        "নিবন্ধন সফল হয়েছে! সদস্যপদ আইডি: ${saved.membershipId} (অ্যাডমিন অনুমোদনের অপেক্ষায়)",
-                                        "Registration submitted! Membership ID: ${saved.membershipId} (Pending Admin approval)"
+                                        "নিবন্ধন সফল হয়েছে! সদস্যপদ আইডি: ${saved.membershipId}। অ্যাডমিন অনুমোদনের পর আইডি কার্ড ও রসিদ ডাউনলোড করতে পারবেন।",
+                                        "Registration submitted! Membership ID: ${saved.membershipId}. You can download your ID Card & Receipt after Admin approval."
                                     )
-                                    fullName = ""; parentName = ""; dob = ""; mobile = ""; whatsapp = ""
+                                    fullName = ""; parentName = ""; dob = ""; bloodGroup = ""; mobile = ""; whatsapp = ""
                                     email = ""; fullAddress = ""; village = ""; postOffice = ""; policeStation = ""
                                     district = ""; pinCode = ""; photoBase64Body = null; photoPreviewDataUrl = null
                                     selectedTab = 1
@@ -501,10 +524,15 @@ fun MemberScreen(viewModel: NgoViewModel) {
                                 lookupFoundMember = res.member
                                 lookupNotFound = res.member == null
                                 lookupBusy = false
-                                if (res.member != null) {
+                                val foundMember = res.member
+                                if (foundMember != null) {
                                     Toast.makeText(
                                         context,
-                                        tr(lang, "সদস্যের তথ্য পাওয়া গেছে! এখন কার্ড ও রসিদ ডাউনলোড করুন।", "Member found! You can now download your ID Card & Receipt."),
+                                        if (foundMember.status == "APPROVED") {
+                                            tr(lang, "সদস্যের তথ্য পাওয়া গেছে! এখন কার্ড ও রসিদ ডাউনলোড করুন।", "Member found! You can now download your ID Card & Receipt.")
+                                        } else {
+                                            tr(lang, "সদস্যের তথ্য পাওয়া গেছে! অ্যাডমিন অনুমোদনের পর ডাউনলোড করা যাবে।", "Member found! Downloads unlock after Admin approval.")
+                                        },
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }

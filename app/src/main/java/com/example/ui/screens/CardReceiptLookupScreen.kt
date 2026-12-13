@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,17 +17,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Bloodtype
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VolunteerActivism
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -62,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.BloodDonor
 import com.example.data.model.Donation
 import com.example.data.model.IdGenerators
 import com.example.data.model.Member
@@ -74,6 +81,7 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.GradientBannerCard
 import com.example.ui.components.RemoteMediaImage
 import com.example.ui.components.StatusBadge
+import com.example.ui.theme.BloodCrimson
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MetricSansFont
 import com.example.ui.theme.SaffronSecondary
@@ -108,7 +116,7 @@ fun CardReceiptLookupScreen(
                 title = {
                     Column {
                         Text(
-                            text = t("আইডি কার্ড ও রসিদ ডাউনলোড", "Download ID Card & Receipt"),
+                            text = t("কার্ড, রসিদ ও সার্টিফিকেট", "Card, Receipt & Certificate"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -147,8 +155,8 @@ fun CardReceiptLookupScreen(
                 GradientBannerCard(
                     title = t("মোবাইল নম্বর ও নাম দিয়ে ডাউনলোড", "Auto-Fetch by Mobile & Name"),
                     subtitle = t(
-                        "নিবন্ধনের সময় দেওয়া মোবাইল নম্বর ও পূর্ণ নাম লিখুন — আপনার বাকি সমস্ত তথ্য স্বয়ংক্রিয়ভাবে চলে আসবে এবং আইডি কার্ড ও রসিদ ডাউনলোড করতে পারবেন।",
-                        "Enter only the mobile number and full name used during registration — all your remaining details will load automatically to download your ID Card and Receipt."
+                        "নিবন্ধনের পর অ্যাডমিন অনুমোদন (Approve) করলে এখানে মোবাইল নম্বর ও পূর্ণ নাম দিয়ে আপনার আইডি কার্ড, রসিদ ও রক্তদান সার্টিফিকেট ডাউনলোড করতে পারবেন।",
+                        "Once Admin approves your registration, enter your mobile number and full name here to download your ID Card, Receipt & Blood Donation Certificate."
                     )
                 )
             }
@@ -184,7 +192,7 @@ fun CardReceiptLookupScreen(
 
             val result = lookupResult
             if (hasSearched && result != null) {
-                if (result.member == null && result.donations.isEmpty()) {
+                if (result.member == null && result.donations.isEmpty() && result.bloodDonor == null) {
                     item {
                         val isPermError = result.cloudError?.contains("PERMISSION_DENIED", ignoreCase = true) == true
                         EmptyStateCard(
@@ -197,8 +205,8 @@ fun CardReceiptLookupScreen(
                                 )
                             } else {
                                 t(
-                                    "রেজিস্ট্রেশন বা অনুদানের সময় যে ১০ সংখ্যার মোবাইল নম্বর এবং ঠিক যে বানানে নাম দিয়েছিলেন সেটি মিলিয়ে আবার চেষ্টা করুন।",
-                                    "Please check that the 10-digit mobile number and exact spelling of the name match your registration or donation submission."
+                                    "সদস্যপদ, অনুদান বা রক্তদাতা নিবন্ধনের সময় যে ১০ সংখ্যার মোবাইল নম্বর এবং ঠিক যে বানানে নাম দিয়েছিলেন সেটি মিলিয়ে আবার চেষ্টা করুন।",
+                                    "Please check that the 10-digit mobile number and exact spelling of the name match your membership, donation, or blood donor registration."
                                 )
                             }
                         )
@@ -218,6 +226,23 @@ fun CardReceiptLookupScreen(
                                 member = member,
                                 config = config,
                                 viewModel = viewModel
+                            )
+                        }
+                    }
+
+                    result.bloodDonor?.let { donor ->
+                        item {
+                            Text(
+                                text = t("আপনার রক্তদান সার্টিফিকেট", "Your Blood Donation Certificate"),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = BloodCrimson,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        item {
+                            BloodDonorCertificateCard(
+                                donor = donor,
+                                config = config
                             )
                         }
                     }
@@ -381,11 +406,43 @@ fun MemberDownloadPreviewCard(
                         .clip(RoundedCornerShape(12.dp))
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = member.fullName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = member.fullName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (member.bloodGroup.isNotBlank()) {
+                            Surface(
+                                color = BloodCrimson.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, BloodCrimson.copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Bloodtype,
+                                        contentDescription = null,
+                                        tint = BloodCrimson,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = member.bloodGroup,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = BloodCrimson,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (member.parentName.isNotBlank()) {
                         Text(
                             text = "${t("পিতা/মাতা", "Guardian")}: ${member.parentName}",
@@ -431,154 +488,162 @@ fun MemberDownloadPreviewCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
             Spacer(Modifier.height(12.dp))
 
-            // 1. Download & Share Membership ID Card
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    onClick = {
-                        scope.launch {
-                            isBusy = true
-                            val dataUrl = viewModel.coreRepo.getMediaDataUrl(member.photoMediaId).getOrNull()
-                            val photoBmp = ImageUtils.decodeBase64OrDataUrl(dataUrl)
-                            val cardFile = CardAndReceiptGenerator.generateMembershipCardFile(
-                                context = context,
-                                member = member,
-                                config = config,
-                                memberPhotoBitmap = photoBmp
-                            )
-                            val saved = CardAndReceiptGenerator.saveImageToGallery(
-                                context,
-                                cardFile,
-                                "Ichchashakti_ID_${member.membershipId}"
-                            )
-                            isBusy = false
-                            saved.onSuccess {
-                                Toast.makeText(
+            if (member.status == "APPROVED") {
+                // 1. Download & Share Membership ID Card
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                isBusy = true
+                                val dataUrl = viewModel.coreRepo.getMediaDataUrl(member.photoMediaId).getOrNull()
+                                val photoBmp = ImageUtils.decodeBase64OrDataUrl(dataUrl)
+                                val cardFile = CardAndReceiptGenerator.generateMembershipCardFile(
+                                    context = context,
+                                    member = member,
+                                    config = config,
+                                    memberPhotoBitmap = photoBmp
+                                )
+                                val saved = CardAndReceiptGenerator.saveImageToGallery(
                                     context,
-                                    tr(lang, "আইডি কার্ড গ্যালারিতে ডাউনলোড হয়েছে!", "ID Card saved to Gallery (Pictures/Ichchashakti)!"),
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }.onFailure {
+                                    cardFile,
+                                    "Ichchashakti_ID_${member.membershipId}"
+                                )
+                                isBusy = false
+                                saved.onSuccess {
+                                    Toast.makeText(
+                                        context,
+                                        tr(lang, "আইডি কার্ড গ্যালারিতে ডাউনলোড হয়েছে!", "ID Card saved to Gallery (Pictures/Ichchashakti)!"),
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }.onFailure {
+                                    CardAndReceiptGenerator.shareImageFile(
+                                        context,
+                                        cardFile,
+                                        tr(lang, "সদস্যপদ আইডি কার্ড", "Membership ID Card")
+                                    )
+                                }
+                            }
+                        },
+                        enabled = !isBusy,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("download_member_card_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White)
+                    ) {
+                        Icon(Icons.Filled.Badge, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(t("আইডি কার্ড ডাউনলোড", "Download ID Card"), maxLines = 1)
+                    }
+
+                    FilledTonalIconButton(
+                        onClick = {
+                            scope.launch {
+                                isBusy = true
+                                val dataUrl = viewModel.coreRepo.getMediaDataUrl(member.photoMediaId).getOrNull()
+                                val photoBmp = ImageUtils.decodeBase64OrDataUrl(dataUrl)
+                                val cardFile = CardAndReceiptGenerator.generateMembershipCardFile(
+                                    context = context,
+                                    member = member,
+                                    config = config,
+                                    memberPhotoBitmap = photoBmp
+                                )
+                                isBusy = false
                                 CardAndReceiptGenerator.shareImageFile(
                                     context,
                                     cardFile,
-                                    tr(lang, "সদস্যপদ আইডি কার্ড", "Membership ID Card")
+                                    tr(lang, "সদস্যপদ আইডি কার্ড শেয়ার", "Share Membership ID Card")
                                 )
                             }
-                        }
-                    },
-                    enabled = !isBusy,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("download_member_card_button"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White)
-                ) {
-                    Icon(Icons.Filled.Badge, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(t("আইডি কার্ড ডাউনলোড", "Download ID Card"), maxLines = 1)
+                        },
+                        enabled = !isBusy,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = t("কার্ড শেয়ার", "Share ID Card"))
+                    }
                 }
 
-                FilledTonalIconButton(
-                    onClick = {
-                        scope.launch {
-                            isBusy = true
-                            val dataUrl = viewModel.coreRepo.getMediaDataUrl(member.photoMediaId).getOrNull()
-                            val photoBmp = ImageUtils.decodeBase64OrDataUrl(dataUrl)
-                            val cardFile = CardAndReceiptGenerator.generateMembershipCardFile(
-                                context = context,
-                                member = member,
-                                config = config,
-                                memberPhotoBitmap = photoBmp
-                            )
-                            isBusy = false
-                            CardAndReceiptGenerator.shareImageFile(
-                                context,
-                                cardFile,
-                                tr(lang, "সদস্যপদ আইডি কার্ড শেয়ার", "Share Membership ID Card")
-                            )
-                        }
-                    },
-                    enabled = !isBusy,
-                    modifier = Modifier.size(48.dp)
+                Spacer(Modifier.height(8.dp))
+
+                // 2. Download & Share Official Registration Receipt
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Share, contentDescription = t("কার্ড শেয়ার", "Share ID Card"))
-                }
-            }
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                isBusy = true
+                                val receiptFile = CardAndReceiptGenerator.generateMemberRegistrationReceiptFile(
+                                    context = context,
+                                    member = member,
+                                    config = config
+                                )
+                                val saved = CardAndReceiptGenerator.saveImageToGallery(
+                                    context,
+                                    receiptFile,
+                                    "Ichchashakti_Reg_Receipt_${member.membershipId}"
+                                )
+                                isBusy = false
+                                saved.onSuccess {
+                                    Toast.makeText(
+                                        context,
+                                        tr(lang, "নিবন্ধন রসিদ গ্যালারিতে ডাউনলোড হয়েছে!", "Registration Receipt saved to Gallery!"),
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }.onFailure {
+                                    CardAndReceiptGenerator.shareImageFile(
+                                        context,
+                                        receiptFile,
+                                        tr(lang, "সদস্য নিবন্ধন রসিদ", "Membership Registration Receipt")
+                                    )
+                                }
+                            }
+                        },
+                        enabled = !isBusy,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("download_member_receipt_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary, contentColor = Color.White)
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ReceiptLong, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(t("নিবন্ধন রসিদ ডাউনলোড", "Download Reg. Receipt"), maxLines = 1)
+                    }
 
-            Spacer(Modifier.height(8.dp))
-
-            // 2. Download & Share Official Registration Receipt
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    onClick = {
-                        scope.launch {
-                            isBusy = true
+                    FilledTonalIconButton(
+                        onClick = {
                             val receiptFile = CardAndReceiptGenerator.generateMemberRegistrationReceiptFile(
                                 context = context,
                                 member = member,
                                 config = config
                             )
-                            val saved = CardAndReceiptGenerator.saveImageToGallery(
+                            CardAndReceiptGenerator.shareImageFile(
                                 context,
                                 receiptFile,
-                                "Ichchashakti_Reg_Receipt_${member.membershipId}"
+                                tr(lang, "সদস্য নিবন্ধন রসিদ শেয়ার", "Share Registration Receipt")
                             )
-                            isBusy = false
-                            saved.onSuccess {
-                                Toast.makeText(
-                                    context,
-                                    tr(lang, "নিবন্ধন রসিদ গ্যালারিতে ডাউনলোড হয়েছে!", "Registration Receipt saved to Gallery!"),
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }.onFailure {
-                                CardAndReceiptGenerator.shareImageFile(
-                                    context,
-                                    receiptFile,
-                                    tr(lang, "সদস্য নিবন্ধন রসিদ", "Membership Registration Receipt")
-                                )
-                            }
-                        }
-                    },
-                    enabled = !isBusy,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("download_member_receipt_button"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = SaffronSecondary, contentColor = Color.White)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ReceiptLong, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(t("নিবন্ধন রসিদ ডাউনলোড", "Download Reg. Receipt"), maxLines = 1)
+                        },
+                        enabled = !isBusy,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = t("রসিদ শেয়ার", "Share Receipt"))
+                    }
                 }
-
-                FilledTonalIconButton(
-                    onClick = {
-                        val receiptFile = CardAndReceiptGenerator.generateMemberRegistrationReceiptFile(
-                            context = context,
-                            member = member,
-                            config = config
-                        )
-                        CardAndReceiptGenerator.shareImageFile(
-                            context,
-                            receiptFile,
-                            tr(lang, "সদস্য নিবন্ধন রসিদ শেয়ার", "Share Registration Receipt")
-                        )
-                    },
-                    enabled = !isBusy,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(Icons.Filled.Share, contentDescription = t("রসিদ শেয়ার", "Share Receipt"))
-                }
+            } else {
+                ApprovalRequiredDownloadNotice(
+                    status = member.status,
+                    docTypeBn = "আইডি কার্ড ও নিবন্ধন রসিদ",
+                    docTypeEn = "ID Card & Registration Receipt"
+                )
             }
         }
     }
@@ -644,71 +709,303 @@ fun DonationDownloadCard(
                 )
             }
             Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    onClick = {
-                        val receiptFile = CardAndReceiptGenerator.generateDonationReceiptFile(
-                            context = context,
-                            donation = donation,
-                            config = config
-                        )
-                        val saved = CardAndReceiptGenerator.saveImageToGallery(
-                            context,
-                            receiptFile,
-                            "Ichchashakti_Donation_${donation.receiptNumber}"
-                        )
-                        saved.onSuccess {
-                            Toast.makeText(
+            if (donation.status == "VERIFIED") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = {
+                            val receiptFile = CardAndReceiptGenerator.generateDonationReceiptFile(
+                                context = context,
+                                donation = donation,
+                                config = config
+                            )
+                            val saved = CardAndReceiptGenerator.saveImageToGallery(
                                 context,
-                                tr(lang, "অনুদান রসিদ গ্যালারিতে ডাউনলোড হয়েছে!", "Donation Receipt saved to Gallery!"),
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }.onFailure {
+                                receiptFile,
+                                "Ichchashakti_Donation_${donation.receiptNumber}"
+                            )
+                            saved.onSuccess {
+                                Toast.makeText(
+                                    context,
+                                    tr(lang, "অনুদান রসিদ গ্যালারিতে ডাউনলোড হয়েছে!", "Donation Receipt saved to Gallery!"),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }.onFailure {
+                                CardAndReceiptGenerator.shareImageFile(
+                                    context,
+                                    receiptFile,
+                                    tr(lang, "অনুদানের রসিদ", "Donation Receipt")
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("download_receipt_button"),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White)
+                    ) {
+                        Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(t("যাচাইকৃত রসিদ ডাউনলোড", "Download Verified Receipt"), maxLines = 1)
+                    }
+                    FilledTonalIconButton(
+                        onClick = {
+                            val receiptFile = CardAndReceiptGenerator.generateDonationReceiptFile(
+                                context = context,
+                                donation = donation,
+                                config = config
+                            )
                             CardAndReceiptGenerator.shareImageFile(
                                 context,
                                 receiptFile,
-                                tr(lang, "অনুদানের রসিদ", "Donation Receipt")
+                                tr(lang, "অনুদানের রসিদ শেয়ার", "Share Donation Receipt")
                             )
-                        }
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("download_receipt_button"),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White)
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = t("রসিদ শেয়ার", "Share Receipt"))
+                    }
+                }
+            } else {
+                ApprovalRequiredDownloadNotice(
+                    status = donation.status,
+                    docTypeBn = "অনুদানের রসিদ",
+                    docTypeEn = "Donation Receipt"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun BloodDonorCertificateCard(
+    donor: BloodDonor,
+    config: NgoConfig
+) {
+    val context = LocalContext.current
+    val lang = LocalAppLanguage.current
+    val certCode = remember(donor.id) {
+        "ICH-BLD-${donor.id.takeLast(6).uppercase(Locale.US).ifBlank { "DONOR" }}"
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.5.dp, BloodCrimson.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (donation.status == "VERIFIED")
-                            t("যাচাইকৃত রসিদ ডাউনলোড", "Download Verified Receipt")
-                        else
-                            t("রসিদ ডাউনলোড করুন", "Download Receipt"),
-                        maxLines = 1
+                    Icon(
+                        Icons.Filled.WorkspacePremium,
+                        contentDescription = null,
+                        tint = BloodCrimson,
+                        modifier = Modifier.size(22.dp)
                     )
-                }
-                FilledTonalIconButton(
-                    onClick = {
-                        val receiptFile = CardAndReceiptGenerator.generateDonationReceiptFile(
-                            context = context,
-                            donation = donation,
-                            config = config
+                    Column {
+                        Text(
+                            text = t("রক্তদান প্রশংসাপত্র", "Blood Donation Certificate"),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = BloodCrimson,
+                            fontWeight = FontWeight.Bold
                         )
-                        CardAndReceiptGenerator.shareImageFile(
-                            context,
-                            receiptFile,
-                            tr(lang, "অনুদানের রসিদ শেয়ার", "Share Donation Receipt")
+                        Text(
+                            text = "${config.ngoNameBn} • ${t("রেজি. নং", "Reg. No")}: ${config.registrationNumber}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SaffronSecondary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier.size(46.dp),
+                    shape = CircleShape,
+                    color = BloodCrimson
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = donor.bloodGroup,
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = donor.donorName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                StatusBadge(donor.status)
+            }
+            Text(
+                text = "${donor.village}, ${donor.block}, ${donor.district}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "${t("মোবাইল", "Mobile")}: ${donor.mobileNumber} • ${t("তারিখ", "Date")}: ${donor.lastDonationDate.ifBlank { IdGenerators.todayIso() }}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "${t("সার্টিফিকেট নং", "Cert No")}: $certCode",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            Spacer(Modifier.height(12.dp))
+            if (donor.status == "APPROVED") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = {
+                            val certFile = CardAndReceiptGenerator.generateBloodDonorCertificateFile(
+                                context = context,
+                                donor = donor,
+                                config = config
+                            )
+                            val saved = CardAndReceiptGenerator.saveImageToGallery(
+                                context = context,
+                                sourceFile = certFile,
+                                displayName = "Ichchashakti_Blood_Cert_$certCode"
+                            )
+                            saved.onSuccess {
+                                Toast.makeText(
+                                    context,
+                                    tr(lang, "রক্তদান সার্টিফিকেট গ্যালারিতে ডাউনলোড হয়েছে!", "Blood Donation Certificate saved to Gallery!"),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }.onFailure {
+                                CardAndReceiptGenerator.shareImageFile(
+                                    context,
+                                    certFile,
+                                    tr(lang, "রক্তদান সার্টিফিকেট", "Blood Donation Certificate")
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("download_blood_cert_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = BloodCrimson, contentColor = Color.White)
+                    ) {
+                        Icon(Icons.Filled.Download, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(t("সার্টিফিকেট ডাউনলোড", "Download Certificate"), maxLines = 1)
+                    }
+                    FilledTonalIconButton(
+                        onClick = {
+                            val certFile = CardAndReceiptGenerator.generateBloodDonorCertificateFile(
+                                context = context,
+                                donor = donor,
+                                config = config
+                            )
+                            CardAndReceiptGenerator.shareImageFile(
+                                context,
+                                certFile,
+                                tr(lang, "রক্তদান সার্টিফিকেট শেয়ার", "Share Blood Donation Certificate")
+                            )
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("share_blood_cert_button")
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = t("সার্টিফিকেট শেয়ার", "Share Certificate"))
+                    }
+                }
+            } else {
+                ApprovalRequiredDownloadNotice(
+                    status = donor.status,
+                    docTypeBn = "রক্তদান সার্টিফিকেট",
+                    docTypeEn = "Blood Donation Certificate"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ApprovalRequiredDownloadNotice(
+    status: String,
+    docTypeBn: String,
+    docTypeEn: String
+) {
+    val isRejected = status.equals("REJECTED", ignoreCase = true)
+    val accentColor = if (isRejected) BloodCrimson else SaffronSecondary
+    val bgColor = if (isRejected) BloodCrimson.copy(alpha = 0.10f) else SaffronSecondary.copy(alpha = 0.12f)
+    Surface(
+        color = bgColor,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("approval_required_download_notice")
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isRejected) Icons.Filled.Block else Icons.Filled.HourglassTop,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(22.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isRejected) {
+                        t("আবেদন বাতিল করা হয়েছে", "Request Rejected")
+                    } else {
+                        t("অ্যাডমিন অনুমোদনের অপেক্ষায়", "Pending Admin Approval")
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = accentColor,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (isRejected) {
+                        t(
+                            "আপনার আবেদনটি অ্যাডমিন কর্তৃক বাতিল করা হয়েছে, তাই $docTypeBn ডাউনলোড করা যাবে না।",
+                            "This record was rejected by Admin, so $docTypeEn download is unavailable."
+                        )
+                    } else {
+                        t(
+                            "অ্যাডমিন অ্যাপ্রুভ করার পরেই এখান থেকে আপনার $docTypeBn ডাউনলোড করতে পারবেন।",
+                            "Once Admin approves this registration, you can download your $docTypeEn right here."
                         )
                     },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(Icons.Filled.Share, contentDescription = t("রসিদ শেয়ার", "Share Receipt"))
-                }
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
         }
     }

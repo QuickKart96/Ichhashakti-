@@ -21,6 +21,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.content.FileProvider
 import com.example.R
+import com.example.data.model.BloodDonor
 import com.example.data.model.Donation
 import com.example.data.model.IdGenerators
 import com.example.data.model.Member
@@ -142,6 +143,31 @@ object CardAndReceiptGenerator {
         canvas.drawText("MEMBERSHIP ID", x, 246f, labelPaint)
         val idPaint = Paint(valuePaint).apply { color = Color.parseColor("#0D5839"); textSize = 34f }
         canvas.drawText(member.membershipId, x, 286f, idPaint)
+
+        // Prominent Blood Group Badge (top-right of ID Card)
+        val bloodRect = RectF(836f, 214f, 1032f, 298f)
+        val bloodBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FDE8E8") }
+        val bloodBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#C62828")
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+        }
+        canvas.drawRoundRect(bloodRect, 16f, 16f, bloodBg)
+        canvas.drawRoundRect(bloodRect, 16f, 16f, bloodBorder)
+        val bloodLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#9A1B1B")
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        val bloodValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#B71C1C")
+            textSize = 34f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("BLOOD GROUP", bloodRect.centerX(), 242f, bloodLabelPaint)
+        canvas.drawText(member.bloodGroup.ifBlank { "N/A" }, bloodRect.centerX(), 284f, bloodValPaint)
 
         canvas.drawText("MEMBER NAME", x, 336f, labelPaint)
         canvas.drawText(member.fullName.take(30), x, 372f, valuePaint)
@@ -272,7 +298,7 @@ object CardAndReceiptGenerator {
             "Membership ID" to member.membershipId,
             "Member Full Name" to member.fullName,
             "Father / Mother" to member.parentName,
-            "DOB & Gender" to "${member.dob}  (${member.gender})",
+            "DOB, Gender & Blood" to "${member.dob} (${member.gender}) • Blood: ${member.bloodGroup.ifBlank { "N/A" }}",
             "Mobile / WhatsApp" to "${member.mobileNumber} / ${member.whatsappNumber}",
             "Address" to member.fullAddress.ifBlank { locality },
             "Village / PO / PS" to locality.ifBlank { "-" },
@@ -418,6 +444,249 @@ object CardAndReceiptGenerator {
 
         val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
         val outFile = File(dir, "Ichchashakti_Receipt_${donation.receiptNumber}.png")
+        FileOutputStream(outFile).use { fos ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
+        }
+        bitmap.recycle()
+        return outFile
+    }
+
+    /**
+     * Generates a high-resolution, frame-worthy landscape Blood Donation Certificate of Appreciation
+     * featuring NGO branding, Reg. No (S0057909), donor details, crimson blood group medallion, and issue date.
+     */
+    fun generateBloodDonorCertificateFile(
+        context: Context,
+        donor: BloodDonor,
+        config: NgoConfig
+    ): File {
+        val width = 1600
+        val height = 1120
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        // Warm parchment certificate canvas
+        canvas.drawColor(Color.parseColor("#FCF9F2"))
+
+        // Outer deep emerald ornamental border
+        val outerBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#0D5839")
+            style = Paint.Style.STROKE
+            strokeWidth = 22f
+        }
+        canvas.drawRect(28f, 28f, width - 28f, height - 28f, outerBorder)
+
+        // Inner warm saffron/gold frame
+        val innerBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#D97706")
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
+        }
+        canvas.drawRect(56f, 56f, width - 56f, height - 56f, innerBorder)
+
+        // Subtle crimson corner accents
+        val cornerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#B71C1C") }
+        canvas.drawRect(56f, 56f, 118f, 70f, cornerPaint)
+        canvas.drawRect(56f, 56f, 70f, 118f, cornerPaint)
+        canvas.drawRect(width - 118f, 56f, width - 56f, 70f, cornerPaint)
+        canvas.drawRect(width - 70f, 56f, width - 56f, 118f, cornerPaint)
+        canvas.drawRect(56f, height - 70f, 118f, height - 56f, cornerPaint)
+        canvas.drawRect(56f, height - 118f, 70f, height - 56f, cornerPaint)
+        canvas.drawRect(width - 118f, height - 70f, width - 56f, height - 56f, cornerPaint)
+        canvas.drawRect(width - 70f, height - 118f, width - 56f, height - 56f, cornerPaint)
+
+        val regNo = config.registrationNumber.ifBlank { NgoConstants.DEFAULT_REGISTRATION_NUMBER }
+        val certCode = "ICH-BLD-${donor.id.takeLast(6).uppercase(Locale.US).ifBlank { "DONOR" }}"
+
+        // Top Header Band with NGO Logo & Title
+        val logoBitmap = ImageUtils.decodeBase64OrDataUrl(config.logoDataUrl)
+            ?: BitmapFactory.decodeResource(context.resources, R.drawable.ic_ichchashakti_emblem)
+        logoBitmap?.let {
+            canvas.drawBitmap(it, null, Rect(112, 92, 236, 216), null)
+        }
+
+        val ngoTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#0D5839")
+            textSize = 54f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(config.ngoNameBn, width / 2f, 152f, ngoTitlePaint)
+
+        val ngoSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#4A5A52")
+            textSize = 24f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("REGISTERED SOCIAL WELFARE NGO  •  REG. NO: $regNo", width / 2f, 194f, ngoSubPaint)
+
+        // Certificate ID (top right)
+        val certIdPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#4A5A52")
+            textSize = 21f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.RIGHT
+        }
+        canvas.drawText("CERT NO: $certCode", width - 104f, 128f, certIdPaint)
+        canvas.drawText("DATE: ${donor.lastDonationDate.ifBlank { IdGenerators.todayIso() }}", width - 104f, 160f, certIdPaint)
+
+        // Crimson Award Ribbon Banner
+        val ribbonBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#B71C1C") }
+        canvas.drawRoundRect(RectF(260f, 240f, width - 260f, 326f), 43f, 43f, ribbonBg)
+        val ribbonText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 36f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("BLOOD DONATION CERTIFICATE OF APPRECIATION", width / 2f, 296f, ribbonText)
+
+        // Presentation Intro
+        val introPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#4A5A52")
+            textSize = 30f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("This certificate is proudly presented to", width / 2f, 404f, introPaint)
+
+        // Donor Name
+        val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#0D5839")
+            textSize = 68f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(donor.donorName.take(32), width / 2f, 496f, namePaint)
+
+        // Gold underline under Donor Name
+        val underlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#D97706")
+            strokeWidth = 4f
+        }
+        canvas.drawLine(380f, 522f, width - 380f, 522f, underlinePaint)
+
+        // Crimson Blood Group Medallion Seal on right side
+        val sealCx = width - 210f
+        val sealCy = 478f
+        val sealOuter = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FDE8E8") }
+        val sealRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#B71C1C")
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
+        }
+        val sealInner = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#B71C1C") }
+        canvas.drawCircle(sealCx, sealCy, 86f, sealOuter)
+        canvas.drawCircle(sealCx, sealCy, 86f, sealRing)
+        canvas.drawCircle(sealCx, sealCy, 66f, sealInner)
+
+        val sealLblPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#FFCDD2")
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        val sealValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 44f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("BLOOD", sealCx, sealCy - 18f, sealLblPaint)
+        canvas.drawText(donor.bloodGroup, sealCx, sealCy + 30f, sealValPaint)
+
+        // Citation Text
+        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#1E2B24")
+            textSize = 29f
+            textAlign = Paint.Align.CENTER
+        }
+        val locationLine = listOf(donor.village, donor.block, donor.district)
+            .filter { it.isNotBlank() }
+            .joinToString(", ")
+        canvas.drawText(
+            "In heartfelt gratitude for their selfless humanitarian act of Blood Donation",
+            width / 2f,
+            596f,
+            bodyPaint
+        )
+        canvas.drawText(
+            "and dedicated service as a Voluntary Blood Donor (Blood Group: ${donor.bloodGroup}).",
+            width / 2f,
+            642f,
+            bodyPaint
+        )
+
+        // Structured Donor Details Box
+        val detailBox = RectF(160f, 692f, width - 160f, 818f)
+        val detailBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F1F7F3") }
+        val detailStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#0D5839")
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+        }
+        canvas.drawRoundRect(detailBox, 18f, 18f, detailBg)
+        canvas.drawRoundRect(detailBox, 18f, 18f, detailStroke)
+
+        val detailLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#4A5A52")
+            textSize = 21f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        val detailValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#17211C")
+            textSize = 26f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+
+        val col1X = 365f
+        val col2X = 800f
+        val col3X = 1235f
+        canvas.drawText("BLOOD GROUP & MOBILE", col1X, 736f, detailLabelPaint)
+        canvas.drawText("${donor.bloodGroup}  •  ${donor.mobileNumber}", col1X, 778f, detailValPaint)
+
+        canvas.drawText("ADDRESS / LOCATION", col2X, 736f, detailLabelPaint)
+        canvas.drawText(locationLine.take(30).ifBlank { "-" }, col2X, 778f, detailValPaint)
+
+        canvas.drawText("DONATION / ISSUE DATE", col3X, 736f, detailLabelPaint)
+        canvas.drawText(donor.lastDonationDate.ifBlank { IdGenerators.todayIso() }, col3X, 778f, detailValPaint)
+
+        // Quote
+        val quotePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#B71C1C")
+            textSize = 25f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(
+            "\"A single drop of blood can give someone a new lease on life.\"",
+            width / 2f,
+            882f,
+            quotePaint
+        )
+
+        // Signature / Official Footer
+        val sigLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#0D5839")
+            strokeWidth = 2.5f
+        }
+        canvas.drawLine(170f, 976f, 520f, 976f, sigLinePaint)
+        canvas.drawLine(width - 520f, 976f, width - 170f, 976f, sigLinePaint)
+
+        val sigText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#0D5839")
+            textSize = 22f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("Issued by ${config.ngoNameBn}", 345f, 1012f, sigText)
+        canvas.drawText("Authorized Signatory (Reg. No: $regNo)", width - 345f, 1012f, sigText)
+
+        val dir = File(context.cacheDir, "certificates").apply { mkdirs() }
+        val outFile = File(dir, "Ichchashakti_Blood_Certificate_${certCode}.png")
         FileOutputStream(outFile).use { fos ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
         }

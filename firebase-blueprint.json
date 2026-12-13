@@ -81,6 +81,7 @@
         "parentName": { "type": "string" },
         "dob": { "type": "string" },
         "gender": { "type": "string", "enum": ["MALE", "FEMALE", "OTHER"] },
+        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
         "mobileNumber": { "type": "string" },
         "whatsappNumber": { "type": "string" },
         "email": { "type": "string" },
@@ -154,6 +155,7 @@
         "lastDonationDate": { "type": "string" },
         "available": { "type": "boolean" },
         "consentToShare": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
@@ -302,6 +304,17 @@
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
       "required": ["ownerId", "category", "visibility", "mimeType", "dataBase64", "createdAt"]
+    },
+    "BloodDonorLookup": {
+      "title": "BloodDonorLookup",
+      "description": "SHA-256 mobile+name index pointing to a registered blood donor document for certificate download.",
+      "type": "object",
+      "properties": {
+        "donorDocId": { "type": "string" },
+        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["donorDocId", "bloodGroup", "createdAt"]
     }
   },
   "firestore": {
@@ -336,6 +349,10 @@
     "/blood_donors/{donorId}": {
       "schema": { "$ref": "#/entities/BloodDonor" },
       "description": "Registered blood donors with consent-gated search."
+    },
+    "/blood_donor_lookup/{lookupKey}": {
+      "schema": { "$ref": "#/entities/BloodDonorLookup" },
+      "description": "Non-listable SHA-256 mobile+name lookup index for blood donor certificate download."
     },
     "/blood_requests/{requestId}": {
       "schema": { "$ref": "#/entities/BloodRequest" },

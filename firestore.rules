@@ -117,6 +117,12 @@ service cloud.firestore {
              isValidTimestamp(data.updatedAt);
     }
 
+    function isValidBloodDonorLookup(data) {
+      return isUnguessableId(data.donorDocId) &&
+             data.bloodGroup in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
     function isValidMember(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.membershipId is string && data.membershipId.size() >= 4 && data.membershipId.size() <= 40 &&
@@ -124,6 +130,7 @@ service cloud.firestore {
              data.parentName is string && data.parentName.size() >= 2 && data.parentName.size() <= 120 &&
              data.dob is string && data.dob.size() >= 4 && data.dob.size() <= 30 &&
              data.gender in ['MALE', 'FEMALE', 'OTHER'] &&
+             (!('bloodGroup' in data) || data.bloodGroup in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']) &&
              data.mobileNumber is string && data.mobileNumber.size() >= 10 && data.mobileNumber.size() <= 15 &&
              data.whatsappNumber is string && data.whatsappNumber.size() >= 10 && data.whatsappNumber.size() <= 15 &&
              optString(data, 'email', 160) &&
@@ -182,6 +189,7 @@ service cloud.firestore {
              optString(data, 'lastDonationDate', 30) &&
              data.available is bool &&
              data.consentToShare is bool &&
+             (!('status' in data) || data.status in ['PENDING', 'APPROVED', 'REJECTED']) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -370,19 +378,30 @@ service cloud.firestore {
       allow delete: if isAdmin() && isLookupHash(lookupKey);
     }
 
+    match /blood_donor_lookup/{lookupKey} {
+      allow get: if isAdmin() || isLookupHash(lookupKey);
+      allow list: if false;
+      allow create: if isLookupHash(lookupKey) &&
+                       incoming().keys().hasAll(['donorDocId', 'bloodGroup', 'createdAt']) &&
+                       incoming().keys().hasOnly(['donorDocId', 'bloodGroup', 'createdAt']) &&
+                       isValidBloodDonorLookup(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isLookupHash(lookupKey);
+    }
+
     match /members/{memberId} {
       allow get: if isAdmin() || isUnguessableId(memberId);
       allow list: if isAdmin();
       allow create: if isUnguessableId(memberId) &&
                        incoming().status == 'PENDING' &&
                        incoming().keys().hasAll(['userId', 'membershipId', 'fullName', 'parentName', 'dob', 'gender', 'mobileNumber', 'whatsappNumber', 'fullAddress', 'village', 'postOffice', 'policeStation', 'district', 'state', 'pinCode', 'membershipCategory', 'registrationDate', 'status', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'membershipId', 'fullName', 'parentName', 'dob', 'gender', 'mobileNumber', 'whatsappNumber', 'email', 'fullAddress', 'village', 'postOffice', 'policeStation', 'district', 'state', 'pinCode', 'photoMediaId', 'membershipCategory', 'registrationDate', 'status', 'adminRemarks', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'membershipId', 'fullName', 'parentName', 'dob', 'gender', 'bloodGroup', 'mobileNumber', 'whatsappNumber', 'email', 'fullAddress', 'village', 'postOffice', 'policeStation', 'district', 'state', 'pinCode', 'photoMediaId', 'membershipCategory', 'registrationDate', 'status', 'adminRemarks', 'createdAt', 'updatedAt']) &&
                        isValidMember(incoming());
       allow update: if isAdmin() && isValidId(memberId) && isValidMember(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().membershipId == existing().membershipId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminRemarks', 'membershipCategory', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminRemarks', 'membershipCategory', 'bloodGroup', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(memberId);
     }
 
@@ -421,13 +440,14 @@ service cloud.firestore {
       allow get: if isAdmin() || (isValidId(donorId) && existing().consentToShare == true) || isUnguessableId(donorId);
       allow list: if resource.data.consentToShare == true || isAdmin();
       allow create: if isUnguessableId(donorId) &&
+                       (!('status' in incoming()) || incoming().status == 'PENDING') &&
                        incoming().keys().hasAll(['userId', 'donorName', 'mobileNumber', 'bloodGroup', 'district', 'block', 'village', 'available', 'consentToShare', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'donorName', 'mobileNumber', 'bloodGroup', 'district', 'block', 'village', 'lastDonationDate', 'available', 'consentToShare', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'donorName', 'mobileNumber', 'bloodGroup', 'district', 'block', 'village', 'lastDonationDate', 'available', 'consentToShare', 'status', 'createdAt', 'updatedAt']) &&
                        isValidBloodDonor(incoming());
       allow update: if isValidId(donorId) && isValidBloodDonor(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt && (
-                       (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['donorName', 'mobileNumber', 'bloodGroup', 'district', 'block', 'village', 'lastDonationDate', 'available', 'consentToShare', 'updatedAt'])) ||
+                       (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['donorName', 'mobileNumber', 'bloodGroup', 'district', 'block', 'village', 'lastDonationDate', 'available', 'consentToShare', 'status', 'updatedAt'])) ||
                        (isUnguessableId(donorId) && incoming().diff(existing()).affectedKeys().hasOnly(['available', 'consentToShare', 'updatedAt']))
                      );
       allow delete: if isAdmin() && isValidId(donorId);

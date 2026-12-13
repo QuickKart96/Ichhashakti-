@@ -133,6 +133,7 @@ data class Member(
     val parentName: String = "",
     val dob: String = "",
     val gender: String = "MALE",
+    val bloodGroup: String = "",
     val mobileNumber: String = "",
     val whatsappNumber: String = "",
     val email: String = "",
@@ -200,6 +201,7 @@ data class BloodDonor(
     val lastDonationDate: String = "",
     val available: Boolean = true,
     val consentToShare: Boolean = false,
+    val status: String = "PENDING",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

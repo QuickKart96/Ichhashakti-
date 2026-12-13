@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 data class CardReceiptLookupResult(
     val member: Member? = null,
     val donations: List<Donation> = emptyList(),
+    val bloodDonor: BloodDonor? = null,
     val cloudError: String? = null
 )
 
@@ -328,12 +329,21 @@ class NgoViewModel(
         }
     }
 
+    fun backfillLookupIndexesForBloodDonors(donors: List<BloodDonor>) {
+        if (!isAdmin.value && !initialIsAdmin) return
+        viewModelScope.launch {
+            donors.forEach { d ->
+                memberFinanceRepo.ensureBloodDonorLookupIndexed(d.id, d.bloodGroup, d.mobileNumber, d.donorName)
+            }
+        }
+    }
+
     /**
-     * Looks up a user's Membership record and Donation receipts using ONLY their
+     * Looks up a user's Membership record, Donation receipts, and Blood Donor certificate using ONLY their
      * Mobile Number + Registered Name:
      * 1. Reads LocalSubmissionStore IDs directly (avoids cold WhileSubscribed empty cache!)
-     * 2. Checks privacy-preserving Firestore lookup collections (`member_lookup` / `donation_lookup`)
-     * 3. If signed in as Admin, also queries `members` / `donations` directly and auto-backfills lookup indexes!
+     * 2. Checks privacy-preserving Firestore lookup collections (`member_lookup`, `donation_lookup`, `blood_donor_lookup`)
+     * 3. If signed in as Admin, also queries collections directly and auto-backfills lookup indexes!
      */
     suspend fun lookupByMobileAndName(
         mobileNumber: String,
@@ -350,8 +360,10 @@ class NgoViewModel(
         // 1. Fetch actual documents for this device's saved submission IDs directly (never stale/cold)
         val savedMemberIds = runCatching { coreRepo.submissionStore.memberIds.first() }.getOrDefault(emptySet())
         val savedDonationIds = runCatching { coreRepo.submissionStore.donationIds.first() }.getOrDefault(emptySet())
+        val savedBloodDonorIds = runCatching { coreRepo.submissionStore.bloodDonorIds.first() }.getOrDefault(emptySet())
         val directLocalMembers = memberFinanceRepo.getMembersByIdsOnce(savedMemberIds)
         val directLocalDonations = memberFinanceRepo.getDonationsByIdsOnce(savedDonationIds)
+        val directLocalBloodDonors = memberFinanceRepo.getBloodDonorsByIdsOnce(savedBloodDonorIds)
 
         val localMembersPool = (
             directLocalMembers +
@@ -376,6 +388,20 @@ class NgoViewModel(
             IdGenerators.normalizeMobile(it.mobileNumber) == cleanMobile && nameMatches(it.donorName)
         }
 
+        val localBloodDonorsPool = (
+            directLocalBloodDonors +
+                (myBloodDonors.value as? UiState.Success)?.data.orEmpty() +
+                (consentedBloodDonors.value as? UiState.Success)?.data.orEmpty() +
+                allBloodDonors.value
+            ).distinctBy { it.id }
+
+        val localBloodDonor = localBloodDonorsPool.firstOrNull {
+            IdGenerators.normalizeMobile(it.mobileNumber) == cleanMobile &&
+                IdGenerators.normalizeNameForLookup(it.donorName) == cleanName
+        } ?: localBloodDonorsPool.firstOrNull {
+            IdGenerators.normalizeMobile(it.mobileNumber) == cleanMobile && nameMatches(it.donorName)
+        }
+
         // 2. Query Firestore privacy-preserving lookup collections for cross-device retrieval
         var cloudError: String? = null
         val cloudMemberRes = memberFinanceRepo.findMemberByMobileAndName(cleanMobile, fullName)
@@ -387,6 +413,11 @@ class NgoViewModel(
         val cloudDonations = cloudDonationsRes.getOrElse { ex ->
             if (cloudError == null) cloudError = ex.localizedMessage
             emptyList()
+        }
+        val cloudBloodDonorRes = memberFinanceRepo.findBloodDonorByMobileAndName(cleanMobile, fullName)
+        val cloudBloodDonor = cloudBloodDonorRes.getOrElse { ex ->
+            if (cloudError == null) cloudError = ex.localizedMessage
+            null
         }
 
         // 3. If signed in as Admin and lookup index didn't exist yet (older record), query Firestore directly & backfill!
@@ -401,16 +432,23 @@ class NgoViewModel(
         } else {
             emptyList()
         }
+        val adminBloodDonor = if (adminActive && cloudBloodDonor == null && localBloodDonor == null) {
+            memberFinanceRepo.findBloodDonorAsAdminByMobileAndName(cleanMobile, fullName).getOrNull()
+        } else {
+            null
+        }
 
         val resolvedMember = cloudMember ?: localMember ?: adminMember
         val resolvedDonations = (cloudDonations + localDonations + adminDonations)
             .distinctBy { it.id }
             .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+        val resolvedBloodDonor = cloudBloodDonor ?: localBloodDonor ?: adminBloodDonor
 
         return CardReceiptLookupResult(
             member = resolvedMember,
             donations = resolvedDonations,
-            cloudError = if (resolvedMember == null && resolvedDonations.isEmpty()) cloudError else null
+            bloodDonor = resolvedBloodDonor,
+            cloudError = if (resolvedMember == null && resolvedDonations.isEmpty() && resolvedBloodDonor == null) cloudError else null
         )
     }
 }

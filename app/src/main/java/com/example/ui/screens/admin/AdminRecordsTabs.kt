@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bloodtype
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -38,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -96,7 +98,7 @@ fun AdminMembersTab(viewModel: NgoViewModel) {
         members.filter { m ->
             val stOk = statusFilter == "ALL" || m.status == statusFilter
             val q = search.trim()
-            val qOk = q.isEmpty() || m.fullName.contains(q, true) || m.mobileNumber.contains(q) || m.membershipId.contains(q, true) || m.district.contains(q, true)
+            val qOk = q.isEmpty() || m.fullName.contains(q, true) || m.mobileNumber.contains(q) || m.membershipId.contains(q, true) || m.district.contains(q, true) || m.bloodGroup.equals(q, true)
             stOk && qOk
         }
     }
@@ -147,7 +149,28 @@ fun AdminMembersTab(viewModel: NgoViewModel) {
                             modifier = Modifier.size(60.dp).clip(RoundedCornerShape(10.dp))
                         )
                         Column(Modifier.weight(1f)) {
-                            Text(m.fullName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(m.fullName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
+                                if (m.bloodGroup.isNotBlank()) {
+                                    Surface(
+                                        color = BloodCrimson.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(1.dp, BloodCrimson.copy(alpha = 0.45f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Bloodtype, contentDescription = null, tint = BloodCrimson, modifier = Modifier.size(12.dp))
+                                            Text(m.bloodGroup, style = MaterialTheme.typography.labelSmall, color = BloodCrimson, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
                             Text("${t("পিতা/মাতা", "Parent")}: ${m.parentName}", style = MaterialTheme.typography.bodySmall)
                             Text("${m.mobileNumber} • ${m.district}, ${m.pinCode}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("${m.membershipCategory} • ${m.registrationDate}", style = MaterialTheme.typography.labelSmall)
@@ -287,28 +310,39 @@ fun AdminDonationsAndExpensesTab(viewModel: NgoViewModel) {
                     }
                     Text("₹${d.amount.toLong()} — ${d.donorName} (${d.mobileNumber})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text("${t("উদ্দেশ্য", "Purpose")}: ${d.purpose} • UTR: ${d.upiReference.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (d.paymentScreenshotMediaId.isNotBlank()) {
-                            OutlinedButton(
-                                onClick = { inspectMediaId = d.paymentScreenshotMediaId },
-                                modifier = Modifier.weight(1f).testTag("view_screenshot_${d.id}")
-                            ) {
-                                Icon(Icons.Filled.Image, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(t("স্ক্রিনশট", "Proof"))
+                    if (d.paymentScreenshotMediaId.isNotBlank() || d.status == "VERIFIED") {
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (d.paymentScreenshotMediaId.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = { inspectMediaId = d.paymentScreenshotMediaId },
+                                    modifier = Modifier.weight(1f).testTag("view_screenshot_${d.id}")
+                                ) {
+                                    Icon(Icons.Filled.Image, null, Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(t("স্ক্রিনশট", "Proof"))
+                                }
                             }
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val f = CardAndReceiptGenerator.generateDonationReceiptFile(context, d, config)
-                                CardAndReceiptGenerator.shareImageFile(context, f, "Receipt ${d.receiptNumber}")
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Filled.Download, null, Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(t("রসিদ", "Receipt"))
+                            if (d.status == "VERIFIED") {
+                                Button(
+                                    onClick = {
+                                        val f = CardAndReceiptGenerator.generateDonationReceiptFile(context, d, config)
+                                        CardAndReceiptGenerator.saveImageToGallery(context, f, "Ichchashakti_Donation_${d.receiptNumber}")
+                                            .onSuccess {
+                                                Toast.makeText(context, tr(lang, "অনুদান রসিদ গ্যালারিতে সেভ হয়েছে!", "Donation Receipt saved to Gallery!"), Toast.LENGTH_SHORT).show()
+                                            }
+                                            .onFailure {
+                                                CardAndReceiptGenerator.shareImageFile(context, f, "Receipt ${d.receiptNumber}")
+                                            }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
+                                    modifier = Modifier.weight(1f).testTag("admin_download_donation_receipt_${d.id}")
+                                ) {
+                                    Icon(Icons.Filled.Download, null, Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(t("রসিদ", "Receipt"))
+                                }
+                            }
                         }
                     }
                     if (d.status != "VERIFIED") {
@@ -422,9 +456,18 @@ fun AdminDonationsAndExpensesTab(viewModel: NgoViewModel) {
 
 @Composable
 fun AdminBloodTab(viewModel: NgoViewModel) {
+    val context = LocalContext.current
+    val lang = LocalAppLanguage.current
     val scope = rememberCoroutineScope()
     val requests by viewModel.allBloodRequests.collectAsStateWithLifecycle()
     val donors by viewModel.allBloodDonors.collectAsStateWithLifecycle()
+    val config by viewModel.ngoConfig.collectAsStateWithLifecycle()
+
+    LaunchedEffect(donors.size) {
+        if (donors.isNotEmpty()) {
+            viewModel.backfillLookupIndexesForBloodDonors(donors)
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -474,18 +517,122 @@ fun AdminBloodTab(viewModel: NgoViewModel) {
             Text(t("নিবন্ধিত রক্তদাতা (${donors.size})", "Registered Blood Donors (${donors.size})"), style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
         }
         items(donors, key = { "d_${it.id}" }) { d ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("${d.donorName} (${d.bloodGroup})", fontWeight = FontWeight.Bold)
-                        Text("${d.mobileNumber} • ${d.district} • ${if (d.consentToShare) "Consented" else "Private"}", style = MaterialTheme.typography.bodySmall)
-                    }
-                    IconButton(onClick = {
-                        scope.launch {
-                            viewModel.memberFinanceRepo.deleteBloodDonor(d.id)
-                            viewModel.syncLiveStatsToCloud()
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(d.donorName, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
+                            Surface(
+                                color = BloodCrimson.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, BloodCrimson.copy(alpha = 0.45f))
+                            ) {
+                                Text(
+                                    text = d.bloodGroup,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BloodCrimson,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
                         }
-                    }) { Icon(Icons.Filled.Delete, contentDescription = "Delete donor", tint = MaterialTheme.colorScheme.error) }
+                        StatusBadge(d.status)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "${d.mobileNumber} • ${d.village}, ${d.block}, ${d.district}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "${if (d.consentToShare) t("সার্চে দৃশ্যমান", "Consented") else t("ব্যক্তিগত", "Private")}${if (d.lastDonationDate.isNotBlank()) " • ${t("শেষ রক্তদান", "Last")}: ${d.lastDonationDate}" else ""}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (d.status == "APPROVED") {
+                            Button(
+                                onClick = {
+                                    val certFile = CardAndReceiptGenerator.generateBloodDonorCertificateFile(context, d, config)
+                                    val code = d.id.takeLast(6).uppercase()
+                                    CardAndReceiptGenerator.saveImageToGallery(context, certFile, "Ichchashakti_Blood_Cert_$code")
+                                        .onSuccess {
+                                            Toast.makeText(context, tr(lang, "রক্তদান সার্টিফিকেট সেভ হয়েছে!", "Blood Certificate saved!"), Toast.LENGTH_SHORT).show()
+                                        }
+                                        .onFailure {
+                                            CardAndReceiptGenerator.shareImageFile(context, certFile, tr(lang, "রক্তদান সার্টিফিকেট", "Blood Donation Certificate"))
+                                        }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = BloodCrimson, contentColor = Color.White),
+                                modifier = Modifier.weight(1f).testTag("admin_download_blood_cert_${d.id}")
+                            ) {
+                                Icon(Icons.Filled.Download, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(t("সার্টিফিকেট ডাউনলোড", "Download Certificate"))
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        viewModel.memberFinanceRepo.updateBloodDonorStatus(d, "APPROVED")
+                                            .onSuccess {
+                                                viewModel.syncLiveStatsToCloud()
+                                                Toast.makeText(context, tr(lang, "রক্তদাতা অনুমোদিত হয়েছে!", "Blood Donor Approved!"), Toast.LENGTH_SHORT).show()
+                                            }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
+                                modifier = Modifier.weight(1f).testTag("approve_donor_${d.id}")
+                            ) {
+                                Icon(Icons.Filled.Check, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(t("অনুমোদন", "Approve"))
+                            }
+                            if (d.status != "REJECTED") {
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            viewModel.memberFinanceRepo.updateBloodDonorStatus(d, "REJECTED")
+                                                .onSuccess {
+                                                    Toast.makeText(context, tr(lang, "রক্তদাতা আবেদন বাতিল করা হয়েছে", "Blood Donor Rejected"), Toast.LENGTH_SHORT).show()
+                                                }
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f).testTag("reject_donor_${d.id}")
+                                ) {
+                                    Icon(Icons.Filled.Close, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(t("বাতিল", "Reject"), color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                        IconButton(onClick = {
+                            scope.launch {
+                                viewModel.memberFinanceRepo.deleteBloodDonor(d.id)
+                                viewModel.syncLiveStatsToCloud()
+                            }
+                        }) {
+                            Icon(Icons.Filled.Delete, contentDescription = t("রক্তদাতা মুছুন", "Delete donor"), tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
                 }
             }
         }

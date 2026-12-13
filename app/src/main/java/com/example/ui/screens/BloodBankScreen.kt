@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,8 +27,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bloodtype
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -39,10 +42,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -81,6 +84,7 @@ import com.example.ui.theme.BloodCrimson
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.SaffronSecondary
 import com.example.ui.viewmodel.NgoViewModel
+import com.example.util.CardAndReceiptGenerator
 import com.example.util.FormValidators
 import kotlinx.coroutines.launch
 
@@ -95,6 +99,7 @@ fun BloodBankScreen(viewModel: NgoViewModel) {
     val myDonorsState by viewModel.myBloodDonors.collectAsStateWithLifecycle()
     val verifiedReqState by viewModel.verifiedBloodRequests.collectAsStateWithLifecycle()
     val myReqState by viewModel.myBloodRequests.collectAsStateWithLifecycle()
+    val config by viewModel.ngoConfig.collectAsStateWithLifecycle()
 
     val consentedDonors = (donorsState as? UiState.Success)?.data ?: emptyList()
     val myDonors = (myDonorsState as? UiState.Success)?.data ?: emptyList()
@@ -132,12 +137,20 @@ fun BloodBankScreen(viewModel: NgoViewModel) {
     var reqBusy by remember { mutableStateOf(false) }
     var reqFeedback by remember { mutableStateOf<String?>(null) }
 
+    // Blood Donation Certificate lookup state (Mobile + Name)
+    var certMobile by remember { mutableStateOf("") }
+    var certName by remember { mutableStateOf("") }
+    var certBusy by remember { mutableStateOf(false) }
+    var certError by remember { mutableStateOf<String?>(null) }
+    var certFoundDonor by remember { mutableStateOf<BloodDonor?>(null) }
+    var certNotFound by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        TabRow(selectedTabIndex = selectedTab) {
+        ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 8.dp) {
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
@@ -155,6 +168,12 @@ fun BloodBankScreen(viewModel: NgoViewModel) {
                 onClick = { selectedTab = 2 },
                 text = { Text(t("জরুরি আবেদন", "Requests")) },
                 modifier = Modifier.testTag("blood_tab_requests")
+            )
+            Tab(
+                selected = selectedTab == 3,
+                onClick = { selectedTab = 3 },
+                text = { Text(t("সার্টিফিকেট", "Certificate")) },
+                modifier = Modifier.testTag("blood_tab_certificate")
             )
         }
 
@@ -369,7 +388,19 @@ fun BloodBankScreen(viewModel: NgoViewModel) {
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
-                                Text("${my.donorName} (${my.bloodGroup})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${my.donorName} (${my.bloodGroup})",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StatusBadge(my.status)
+                                }
                                 Text("${my.village}, ${my.block}, ${my.district}", style = MaterialTheme.typography.bodySmall)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -399,6 +430,39 @@ fun BloodBankScreen(viewModel: NgoViewModel) {
                                                 viewModel.memberFinanceRepo.updateBloodDonorAvailability(my.id, my.available, newConsent)
                                             }
                                         }
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                if (my.status == "APPROVED") {
+                                    Button(
+                                        onClick = {
+                                            val certFile = CardAndReceiptGenerator.generateBloodDonorCertificateFile(context, my, config)
+                                            val code = my.id.takeLast(6).uppercase()
+                                            CardAndReceiptGenerator.saveImageToGallery(context, certFile, "Ichchashakti_Blood_Cert_$code")
+                                                .onSuccess {
+                                                    Toast.makeText(
+                                                        context,
+                                                        tr(lang, "রক্তদান সার্টিফিকেট গ্যালারিতে ডাউনলোড হয়েছে!", "Blood Donation Certificate saved to Gallery!"),
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
+                                                .onFailure {
+                                                    CardAndReceiptGenerator.shareImageFile(context, certFile, tr(lang, "রক্তদান সার্টিফিকেট", "Blood Donation Certificate"))
+                                                }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = BloodCrimson, contentColor = Color.White),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth().testTag("my_donor_cert_download_${my.id}")
+                                    ) {
+                                        Icon(Icons.Filled.Download, null, Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(t("রক্তদান সার্টিফিকেট ডাউনলোড করুন", "Download Blood Donation Certificate"))
+                                    }
+                                } else {
+                                    ApprovalRequiredDownloadNotice(
+                                        status = my.status,
+                                        docTypeBn = "রক্তদান সার্টিফিকেট",
+                                        docTypeEn = "Blood Donation Certificate"
                                     )
                                 }
                             }
@@ -546,7 +610,11 @@ fun BloodBankScreen(viewModel: NgoViewModel) {
                                 )
                                 donorBusy = false
                                 res.onSuccess {
-                                    donorFeedback = tr(lang, "রক্তদাতা হিসেবে নিবন্ধন সফল হয়েছে!", "Registered as a blood donor successfully!")
+                                    donorFeedback = tr(
+                                        lang,
+                                        "রক্তদাতা হিসেবে নিবন্ধন সফল হয়েছে! অ্যাডমিন অনুমোদনের পর সার্টিফিকেট ট্যাব থেকে আপনার রক্তদান সার্টিফিকেট ডাউনলোড করতে পারবেন।",
+                                        "Registered as a blood donor successfully! Once Admin approves, you can download your certificate from the Certificate tab."
+                                    )
                                     donorName = ""; donorMobile = ""; donorDistrict = ""; donorBlock = ""; donorVillage = ""; lastDonationDate = ""
                                 }.onFailure { donorFeedback = it.localizedMessage ?: "Failed" }
                             }
@@ -563,7 +631,7 @@ fun BloodBankScreen(viewModel: NgoViewModel) {
                 }
             }
 
-            else -> LazyColumn(
+            2 -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -788,6 +856,104 @@ fun BloodBankScreen(viewModel: NgoViewModel) {
                                 }
                                 StatusBadge(mr.status)
                             }
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                val displayDonors = remember(myDonors, certFoundDonor) {
+                    val list = mutableListOf<BloodDonor>()
+                    certFoundDonor?.let { list += it }
+                    myDonors.forEach { d -> if (list.none { it.id == d.id }) list += d }
+                    list
+                }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    item {
+                        MobileNameLookupFormCard(
+                            mobile = certMobile,
+                            onMobileChange = { certMobile = it; certError = null; certNotFound = false },
+                            fullName = certName,
+                            onFullNameChange = { certName = it; certError = null; certNotFound = false },
+                            isSearching = certBusy,
+                            errorText = certError,
+                            titleBn = "মোবাইল নম্বর ও নাম দিয়ে রক্তদান সার্টিফিকেট খুঁজুন",
+                            titleEn = "Download Blood Donation Certificate by Mobile & Name",
+                            onSearchClick = {
+                                if (!FormValidators.validateMobile(certMobile)) {
+                                    certError = tr(lang, "অনুগ্রহ করে ১০ সংখ্যার সঠিক মোবাইল নম্বর লিখুন।", "Please enter a valid 10-digit mobile number.")
+                                    return@MobileNameLookupFormCard
+                                }
+                                if (certName.trim().length < 2) {
+                                    certError = tr(lang, "অনুগ্রহ করে নিবন্ধিত রক্তদাতার পূর্ণ নাম লিখুন।", "Please enter the registered donor's full name.")
+                                    return@MobileNameLookupFormCard
+                                }
+                                scope.launch {
+                                    certBusy = true
+                                    certError = null
+                                    certNotFound = false
+                                    val res = viewModel.lookupByMobileAndName(certMobile, certName)
+                                    certFoundDonor = res.bloodDonor
+                                    certNotFound = res.bloodDonor == null
+                                    certBusy = false
+                                    val foundDonor = res.bloodDonor
+                                    if (foundDonor != null) {
+                                        Toast.makeText(
+                                            context,
+                                            if (foundDonor.status == "APPROVED") {
+                                                tr(lang, "রক্তদাতার তথ্য পাওয়া গেছে! এখন সার্টিফিকেট ডাউনলোড করুন।", "Donor found! You can now download your certificate.")
+                                            } else {
+                                                tr(lang, "রক্তদাতার তথ্য পাওয়া গেছে! অ্যাডমিন অনুমোদনের পর সার্টিফিকেট ডাউনলোড করা যাবে।", "Donor found! Certificate download unlocks after Admin approval.")
+                                            },
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            }
+                        )
+                    }
+
+                    if (certNotFound) {
+                        item {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = t(
+                                        "এই মোবাইল নম্বর ও নামে কোনো নিবন্ধিত রক্তদাতা পাওয়া যায়নি। রক্তদাতা নিবন্ধনের সময়ের সঠিক মোবাইল নম্বর ও নাম মিলিয়ে চেষ্টা করুন।",
+                                        "No registered blood donor found for this mobile number and name. Please verify the exact details used during blood donor registration."
+                                    ),
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (displayDonors.isEmpty()) {
+                        item {
+                            EmptyStateCard(
+                                icon = Icons.Filled.WorkspacePremium,
+                                title = t("রক্তদান সার্টিফিকেট ডাউনলোড করুন", "Download Your Blood Donation Certificate"),
+                                subtitle = t(
+                                    "রক্তদাতা হিসেবে নিবন্ধন করুন অথবা উপরে মোবাইল নম্বর ও নাম দিয়ে আপনার অফিসিয়াল রক্তদান প্রশংসাপত্র ডাউনলোড করুন।",
+                                    "Register as a blood donor or enter your registered Mobile Number & Name above to download your official Blood Donation Certificate."
+                                )
+                            )
+                        }
+                    } else {
+                        items(displayDonors, key = { "cert_${it.id}" }) { donor ->
+                            BloodDonorCertificateCard(
+                                donor = donor,
+                                config = config
+                            )
                         }
                     }
                 }

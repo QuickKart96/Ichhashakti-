@@ -221,14 +221,14 @@ object XlsxExporter {
 
     fun membersTable(members: List<Member>): Pair<List<String>, List<List<String>>> {
         val headers = listOf(
-            "Membership ID", "Full Name", "Father/Mother Name", "DOB", "Gender",
+            "Membership ID", "Full Name", "Father/Mother Name", "DOB", "Gender", "Blood Group",
             "Mobile", "WhatsApp", "Email", "Address", "Village", "Post Office",
             "Police Station", "District", "State", "PIN", "Category",
             "Registration Date", "Status", "Admin Remarks"
         )
         val rows = members.map { m ->
             listOf(
-                m.membershipId, m.fullName, m.parentName, m.dob, m.gender,
+                m.membershipId, m.fullName, m.parentName, m.dob, m.gender, m.bloodGroup.ifBlank { "-" },
                 m.mobileNumber, m.whatsappNumber, m.email, m.fullAddress, m.village, m.postOffice,
                 m.policeStation, m.district, m.state, m.pinCode, m.membershipCategory,
                 m.registrationDate, m.status, m.adminRemarks
@@ -240,7 +240,7 @@ object XlsxExporter {
     fun bloodDonorsTable(donors: List<BloodDonor>): Pair<List<String>, List<List<String>>> {
         val headers = listOf(
             "Donor Name", "Blood Group", "Mobile", "District", "Block",
-            "Village", "Last Donation Date", "Available", "Contact Consent", "Registered At"
+            "Village", "Last Donation Date", "Available", "Contact Consent", "Status", "Registered At"
         )
         val rows = donors.map { d ->
             listOf(
@@ -248,6 +248,7 @@ object XlsxExporter {
                 d.village, d.lastDonationDate.ifBlank { "-" },
                 if (d.available) "Yes" else "No",
                 if (d.consentToShare) "Consented" else "Private",
+                d.status,
                 IdGenerators.formatTimestamp(d.createdAt)
             )
         }

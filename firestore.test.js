@@ -86,6 +86,7 @@ test("2. Public member registration without sign-in, duplicate mobile lock, and 
     parentName: "Subrata Das",
     dob: "1995-04-12",
     gender: "MALE",
+    bloodGroup: "O+",
     mobileNumber: "9876543210",
     whatsappNumber: "9876543210",
     email: "a@example.com",
@@ -112,6 +113,11 @@ test("2. Public member registration without sign-in, duplicate mobile lock, and 
     })
   );
   await assertSucceeds(pub.collection("members").doc(docId).set(validMember));
+
+  // Invalid blood group rejected
+  await assertFails(
+    pub.collection("members").doc("memAutoIdInvalidBlood123").set({ ...validMember, bloodGroup: "X+" })
+  );
 
   // Duplicate mobile number blocked
   await assertFails(
@@ -225,6 +231,25 @@ test("4. Public blood donor registration, consent-gated search, and Admin blood 
       village: "Sector 2",
       available: true,
       consentToShare: true,
+      status: "PENDING",
+      createdAt: pastDate(),
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Public donor CANNOT self-approve on create
+  await assertFails(
+    pub.collection("blood_donors").doc("donorAutoIdSelfApprove12").set({
+      userId: "pub_donor_bad",
+      donorName: "Bad Donor",
+      mobileNumber: "9830011229",
+      bloodGroup: "A+",
+      district: "Kolkata",
+      block: "Salt Lake",
+      village: "Sector 1",
+      available: true,
+      consentToShare: true,
+      status: "APPROVED",
       createdAt: pastDate(),
       updatedAt: pastDate(),
     })
@@ -241,6 +266,7 @@ test("4. Public blood donor registration, consent-gated search, and Admin blood 
       village: "Ward 12",
       available: true,
       consentToShare: false,
+      status: "PENDING",
       createdAt: pastDate(),
       updatedAt: pastDate(),
     })
@@ -250,12 +276,19 @@ test("4. Public blood donor registration, consent-gated search, and Admin blood 
   await assertSucceeds(pub.collection("blood_donors").where("consentToShare", "==", true).get());
   await assertFails(pub.collection("blood_donors").get());
 
-  // Donor device can toggle availability/consent on own auto-ID but CANNOT tamper mobile/name
+  // Donor device can toggle availability/consent on own auto-ID but CANNOT tamper mobile/name or self-approve status
   await assertSucceeds(
     pub.collection("blood_donors").doc(donor1Id).update({ available: false, consentToShare: true, updatedAt: pastDate() })
   );
   await assertFails(
     pub.collection("blood_donors").doc(donor1Id).update({ mobileNumber: "1111111111", updatedAt: pastDate() })
+  );
+  await assertFails(
+    pub.collection("blood_donors").doc(donor1Id).update({ status: "APPROVED", updatedAt: pastDate() })
+  );
+  // Admin CAN approve blood donor status
+  await assertSucceeds(
+    admin.collection("blood_donors").doc(donor1Id).update({ status: "APPROVED", updatedAt: pastDate() })
   );
 
   // Public emergency blood request starts PENDING; Admin verifies
@@ -410,6 +443,32 @@ test("6. Privacy-preserving mobile + name lookup for ID Card & Receipt download"
     pub.collection("donation_lookup").doc(validHash).update({
       donationIds: [don2Id],
       updatedAt: pastDate(),
+    })
+  );
+
+  // Valid blood_donor_lookup create & direct get succeed; list, invalid bloodGroup, and short key fail
+  const donorDocId = "donorAutoId1234567890xy";
+  await assertSucceeds(
+    pub.collection("blood_donor_lookup").doc(validHash).set({
+      donorDocId,
+      bloodGroup: "O+",
+      createdAt: pastDate(),
+    })
+  );
+  await assertSucceeds(pub.collection("blood_donor_lookup").doc(validHash).get());
+  await assertFails(pub.collection("blood_donor_lookup").get());
+  await assertFails(
+    pub.collection("blood_donor_lookup").doc("b".repeat(64)).set({
+      donorDocId,
+      bloodGroup: "INVALID",
+      createdAt: pastDate(),
+    })
+  );
+  await assertFails(
+    pub.collection("blood_donor_lookup").doc("shortkey123").set({
+      donorDocId,
+      bloodGroup: "O+",
+      createdAt: pastDate(),
     })
   );
 });

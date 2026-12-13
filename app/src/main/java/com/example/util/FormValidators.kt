@@ -39,12 +39,16 @@ object FormValidators {
         state: String,
         pinCode: String,
         category: String,
-        lang: AppLanguage
+        lang: AppLanguage,
+        bloodGroup: String = ""
     ): String? {
         if (fullName.trim().length < 2) return tr(lang, "সঠিক পূর্ণ নাম লিখুন", "Please enter a valid full name")
         if (parentName.trim().length < 2) return tr(lang, "পিতা/মাতার নাম লিখুন", "Please enter father's / mother's name")
         if (dob.trim().length < 4) return tr(lang, "জন্ম তারিখ লিখুন (যেমন 1995-08-15)", "Please enter date of birth (e.g. 1995-08-15)")
         if (gender !in NgoConstants.GENDERS) return tr(lang, "লিঙ্গ নির্বাচন করুন", "Please select gender")
+        if (bloodGroup.isNotBlank() && bloodGroup !in NgoConstants.BLOOD_GROUPS) {
+            return tr(lang, "সঠিক রক্তের গ্রুপ নির্বাচন করুন", "Please select a valid blood group")
+        }
         if (!validateMobile(mobile)) return tr(lang, "সঠিক ১০ সংখ্যার মোবাইল নম্বর লিখুন", "Please enter a valid 10-digit mobile number")
         if (!validateMobile(whatsapp)) return tr(lang, "সঠিক হোয়াটসঅ্যাপ নম্বর লিখুন", "Please enter a valid WhatsApp number")
         if (!validateEmailOptional(email)) return tr(lang, "সঠিক ইমেইল লিখুন অথবা খালি রাখুন", "Please enter a valid email or leave blank")

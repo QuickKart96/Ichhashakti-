@@ -441,7 +441,7 @@ fun HomeScreen(
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = t("আইডি কার্ড ও রসিদ ডাউনলোড", "Download ID Card & Receipt"),
+                                text = t("কার্ড, রসিদ ও রক্তদান সার্টিফিকেট", "ID Card, Receipt & Blood Certificate"),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
